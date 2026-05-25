@@ -349,6 +349,6 @@ function generateToken() {
     return Math.random().toString(36).substring(2) + Date.now().toString(36);
 }
 
-app.listen(3000, () => {
+app.listen(3000, "0.0.0.0", () => {
     console.log("Server running on port 3000");
 });
