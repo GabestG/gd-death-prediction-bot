@@ -1,0 +1,354 @@
+const express = require("express");
+const tmi = require("tmi.js");
+
+const app = express();
+const fs = require("fs");
+const { parse } = require("path");
+app.use(express.json());
+
+let data = loadData();
+let authState = loadAuth();
+
+function loadAuth() {
+    try {
+        return JSON.parse(fs.readFileSync("auth.json", "utf8"));
+    } catch {
+        return {};
+    }
+}
+
+function saveAuth() {
+    fs.writeFileSync("auth.json", JSON.stringify(authState, null, 2));
+}
+
+function loadData() {
+    try {
+        return JSON.parse(fs.readFileSync("points.json", "utf8"));
+    } catch {
+        return { streamers: {} };
+    }
+}
+
+function saveData() {
+
+    const cleanData = {
+        streamers: {}
+    };
+
+    for (const [name, streamer] of Object.entries(data.streamers)) {
+
+        cleanData.streamers[name] = {
+            points: streamer.points || {}
+        };
+    }
+
+    fs.writeFileSync("points.json", JSON.stringify(cleanData, null, 2));
+}
+
+function getStreamer(streamer) {
+    streamer = streamer.replace("#", "").toLowerCase();
+
+    if (!data.streamers[streamer]) {
+        data.streamers[streamer] = {
+            points: {},
+            guesses: {},
+            acceptingGuesses: false
+        };
+    }
+
+    return data.streamers[streamer];
+}
+
+const client = new tmi.Client({
+    identity: {
+        username: "gddeathpredictionbot",
+        password: "oauth:y1e19pl51pzuf56uuv0f4uubvmpgiq"
+    }
+});
+
+client.on("disconnected", (reason) => {
+    console.log("Disconnected:", reason);
+});
+
+client.on("message", (channel, tags, message, self) => {
+    if (self) return;
+
+    const streamer = getStreamer(channel);
+    const msg = message.toLowerCase();
+
+    if (msg === "-verify") {
+        const user = tags.username.toLowerCase();
+        const auth = authState[user];
+        console.log("VERIFY ATTEMPT", user, auth);
+
+        if (!auth || auth.state !== "PENDING"){
+            console.log("No auth request or wrong state for", user, "STATE:", auth.state);
+            return;
+        }
+
+        auth.state = "VERIFIED";
+        saveAuth();
+        auth.verifiedAt = Date.now();
+        auth.sessionToken = generateToken();
+
+        console.log("VERIFIED", user);
+
+        client.say(channel, "GD death prediction bot connected");
+    }
+
+    if (msg === "-points"){
+        const user = tags.username;
+        const score = streamer.points[user] || 0;
+
+        client.say(channel, `@${user} has ${score} points`);
+    }
+    if (msg.startsWith("-points ")) {
+        const target = msg.split(" ")[1].replace("@", "").toLowerCase();
+        const score = streamer.points[user] || 0;
+
+        client.say(channel, `${target} has ${score} points`);
+    }
+    if (msg === "-leaderboard") {
+
+        const top = Object.entries(streamer.points).sort((a, b) => b[1] - a[1]).slice(0, 5);
+
+        if (top.length === 0) {
+            client.say(channel, "No points yet!");
+            return;
+        }
+
+        const text = top.map(([user, pts], i) => `${i + 1}. ${user} (${pts})`).join(" | ");
+
+        client.say(channel, `Top players: ${text}`);
+    }
+    
+    if (!streamer.acceptingGuesses) return;
+
+    const user = tags.username.toLowerCase();
+    if (streamer.guesses[user] !== undefined) return;
+
+    const guess = parseInt(message);
+    if (isNaN(guess)) return;
+    if (guess < 0 || guess > 100) return;
+
+    streamer.guesses[user] = guess;
+});
+
+client.connect();
+
+client.on("connected", async ()=> {
+    for (const [streamer, auth] of Object.entries(authState)){
+        if (auth.state === "VERIFIED" || auth.state === "ACTIVE"){
+            try {
+                await client.join(streamer);
+                console.log(`Joined ${streamer}`);
+            }
+            catch (err) {
+                console.log(`Failed to join ${streamer}`, err);
+            }
+        }
+    }
+});
+
+app.use(express.json());
+
+app.get("/ping", (req, res) =>{
+    res.json({ ok: true});
+});
+
+app.get("/status/:streamer", (req, res) => {
+    const streamer = req.params.streamer.toLowerCase();
+    const auth = authState[streamer];
+
+    if (!auth) {
+        return res.json({ state: "DISCONNECTED" });
+    }
+
+    console.log("STATUS", streamer, auth);
+    res.json({ state: auth.state });
+});
+
+app.post("/connect/:streamer", async (req, res) =>{
+    const streamer = req.params.streamer.toLowerCase();
+
+    authState[streamer] = {
+        state: "PENDING", requestedAt: Date.now()
+    };
+    saveAuth();
+    await client.join(streamer);
+
+    setTimeout(() => {
+        client.say(streamer, `${streamer} type -verify to connect DeathPrediction mod to your chat`);
+    }, 500);
+
+    res.sendStatus(200);
+});
+
+app.post("/cancel/:streamer", (req, res) => {
+    const streamer = req.params.streamer.toLowerCase();
+    const auth = authState[streamer];
+
+    if (auth && auth.state === "PENDING") {
+        delete authState[streamer];
+        console.log(`${streamer} auth cancelled`);
+        saveAuth();
+    }
+
+    res.sendStatus(200);
+});
+
+app.post("/disconnect/:streamer", async (req, res) =>{
+    const streamer = req.params.streamer.toLowerCase();
+
+    delete authState[streamer];
+    saveAuth();
+    await client.part(streamer);
+
+    console.log(`${streamer} disconnected`);
+    client.say(streamer, `DeathPrediction mod disconnected from chat`);
+
+    res.sendStatus(200);
+});
+
+app.post("/session/:streamer", (req, res) => {
+    const streamer = req.params.streamer.toLowerCase();
+
+    const auth = authState[streamer];
+
+    if (!auth || (auth.state === "PENDING")) {
+        return res.status(403).send("Not ready");
+    }
+
+    if (!auth.sessionToken) {
+        auth.sessionToken = generateToken();
+    }
+    auth.state = "ACTIVE";
+    saveAuth();
+    auth.activatedAt = Date.now();
+
+    res.json({
+        token: auth.sessionToken
+    });
+});
+
+app.post("/go/:streamer/:message", (req, res) => {
+    const auth = authState[req.params.streamer];
+    const token = req.headers.authorization;
+    if (!auth || auth.sessionToken !== token){
+        return res.sendStatus(403);
+    }
+    
+    const streamer = getStreamer(req.params.streamer);
+
+    streamer.acceptingGuesses = true;
+    streamer.guesses = {};
+
+    const message = decodeURIComponent(req.params.message);
+    client.say(req.params.streamer, message);
+
+    res.sendStatus(200);
+});
+
+app.post("/stop/:streamer/:message", (req, res) => {
+    const auth = authState[req.params.streamer];
+    const token = req.headers.authorization;
+    if (!auth || auth.sessionToken !== token){
+        return res.sendStatus(403);
+    }
+    
+    const streamer = getStreamer(req.params.streamer);
+
+    streamer.acceptingGuesses = false;
+    const message = decodeURIComponent(req.params.message);
+    client.say(req.params.streamer, message);
+    
+    res.sendStatus(200);
+});
+
+app.post("/death/:streamer/:percent/:range/:delay", async (req, res) => {
+    const auth = authState[req.params.streamer];
+    const token = req.headers.authorization;
+    if (!auth || auth.sessionToken !== token){
+        return res.sendStatus(403);
+    }
+
+    const streamer = getStreamer(req.params.streamer);
+    const death = parseInt(req.params.percent);
+    const range = parseInt(req.params.range);
+    const delay = parseFloat(req.params.delay) * 1000;
+
+    res.sendStatus(200);
+
+    setTimeout(() => {
+
+        let winner = null;
+        let bestDiff = range;
+
+        for (const [user, guess] of Object.entries(streamer.guesses)) {
+            const diff = Math.abs(guess - death);
+            
+            if (diff <= bestDiff) {
+                bestDiff = diff;
+                winner = user;
+            }
+        }
+
+        if (winner) {
+            if (!streamer.points[winner]) streamer.points[winner] = 0;
+
+            streamer.points[winner] += 1;
+            saveData();
+
+            client.say(req.params.streamer, `${winner} voitti! Yhteensä pisteitä: ${streamer.points[winner]} (kuolema: ${death}%)`);
+        }
+        else{
+            client.say(req.params.streamer, `kukaan ei voittanut... (kuolema: ${death}%)`);
+        }
+    }, delay);
+});
+
+app.post("/complete/:streamer/:delay", async (req, res) => {
+    const auth = authState[req.params.streamer];
+    const token = req.headers.authorization;
+    if (!auth || auth.sessionToken !== token){
+        return res.sendStatus(403);
+    }
+
+    const streamer = getStreamer(req.params.streamer);
+    const delay = parseFloat(req.params.delay) * 1000;
+
+    res.sendStatus(200);
+
+    setTimeout(() => {
+
+        let winner = null;
+
+        for (const [user, guess] of Object.entries(streamer.guesses)) {
+            
+            if (guess === 100) {
+                winner = user;
+                break;
+            }
+        }
+
+        if (winner) {
+            if (!streamer.points[winner]) streamer.points[winner] = 0;
+
+            streamer.points[winner] += 2;
+            saveData();
+
+            client.say(req.params.streamer, `GG!! Gabest veti tason, ${winner} voitti! Yhteensä pisteitä: ${streamer.points[winner]}`);
+        }
+        else{
+            client.say(req.params.streamer, `GG!! Gabest veti tason, mutta kukaan ei arvannut sitä...`);
+        }
+    }, delay);
+});
+
+function generateToken() {
+    return Math.random().toString(36).substring(2) + Date.now().toString(36);
+}
+
+app.listen(3000, () => {
+    console.log("Server running on http://localhost:3000");
+});
