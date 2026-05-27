@@ -93,6 +93,7 @@ client.on("message", (channel, tags, message, self) => {
 
     const user = tags.username.toLowerCase();
     const streamer = getStreamer(channel);
+    const streamerName = channel.replace("#", "").toLowerCase();
     const msg = message.toLowerCase();
 
     if (msg === "-verify") {
@@ -102,7 +103,7 @@ client.on("message", (channel, tags, message, self) => {
         const auth = authState[user];
         console.log("VERIFY ATTEMPT", user, auth);
 
-        if (!auth || auth.state !== "PENDING" || streamer !== user){
+        if (!auth || auth.state !== "PENDING" || streamerName !== user){
             console.log("No auth request or wrong state for", user, "STATE:", auth.state);
             return;
         }
@@ -216,7 +217,6 @@ app.post("/connect/:streamer", async (req, res) =>{
 app.post("/cancel/:streamer", (req, res) => {
     const streamer = req.params.streamer.toLowerCase();
     const auth = authState[streamer];
-    console.log("cancel:", streamer);
 
     if (auth && auth.state === "PENDING") {
         delete authState[streamer];
