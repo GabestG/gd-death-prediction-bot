@@ -1,9 +1,10 @@
+require("dotenv").config();
+
 const express = require("express");
 const tmi = require("tmi.js");
 
 const app = express();
 const fs = require("fs");
-const { parse } = require("path");
 app.use(express.json());
 
 let data = loadData();
@@ -78,8 +79,8 @@ function isOnCooldown(user, command) {
 
 const client = new tmi.Client({
     identity: {
-        username: "gddeathpredictionbot",
-        password: "oauth:y1e19pl51pzuf56uuv0f4uubvmpgiq"
+        username: process.env.TWITCH_USERNAME,
+        password: process.env.TWITCH_OAUTH
     }
 });
 
@@ -229,6 +230,7 @@ app.post("/cancel/:streamer", (req, res) => {
 
 app.post("/disconnect/:streamer", async (req, res) =>{
     const streamer = req.params.streamer.toLowerCase();
+    streamer.guesses = {};
 
     delete authState[streamer];
     saveAuth();
@@ -242,6 +244,7 @@ app.post("/disconnect/:streamer", async (req, res) =>{
 
 app.post("/session/:streamer", (req, res) => {
     const streamer = req.params.streamer.toLowerCase();
+    streamer.guesses = {};
 
     const auth = authState[streamer];
 
