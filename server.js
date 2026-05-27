@@ -97,7 +97,7 @@ client.on("message", (channel, tags, message, self) => {
 
     if (msg === "-verify") {
 
-        if (isOnCooldown(user, "verify")) return;
+        //if (isOnCooldown(user, "verify")) return;
 
         const auth = authState[user];
         console.log("VERIFY ATTEMPT", user, auth);
