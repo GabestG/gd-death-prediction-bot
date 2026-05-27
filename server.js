@@ -97,12 +97,12 @@ client.on("message", (channel, tags, message, self) => {
 
     if (msg === "-verify") {
 
-        //if (isOnCooldown(user, "verify")) return;
+        if (isOnCooldown(user, "verify")) return;
 
-        const auth = authState[user];
+        const auth = authState[streamer];
         console.log("VERIFY ATTEMPT", user, auth);
 
-        if (!auth || auth.state !== "PENDING" || channel !== user){
+        if (!auth || auth.state !== "PENDING"){
             console.log("No auth request or wrong state for", user, "STATE:", auth.state);
             return;
         }
