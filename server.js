@@ -233,10 +233,10 @@ app.post("/disconnect/:streamer", async (req, res) =>{
 
     delete authState[streamer];
     saveAuth();
-    await client.part(streamer);
 
     console.log(`${streamer} disconnected`);
     client.say(streamer, `DeathPrediction mod disconnected from chat`);
+    await client.part(streamer);
 
     res.sendStatus(200);
 });
