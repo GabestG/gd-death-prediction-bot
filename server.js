@@ -99,7 +99,7 @@ client.on("message", (channel, tags, message, self) => {
 
         if (isOnCooldown(user, "verify")) return;
 
-        const auth = authState[streamer];
+        const auth = authState[user];
         console.log("VERIFY ATTEMPT", user, auth);
 
         if (!auth || auth.state !== "PENDING" || channel !== user){
