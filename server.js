@@ -99,10 +99,10 @@ client.on("message", (channel, tags, message, self) => {
 
         if (isOnCooldown(user, "verify")) return;
 
-        const auth = authState[user];
+        const auth = authState[streamer];
         console.log("VERIFY ATTEMPT", user, auth);
 
-        if (!auth || auth.state !== "PENDING" || channel != user){
+        if (!auth || auth.state !== "PENDING" || channel !== user){
             console.log("No auth request or wrong state for", user, "STATE:", auth.state);
             return;
         }
@@ -182,8 +182,6 @@ client.on("connected", async ()=> {
 app.use(express.json());
 
 app.get("/ping", (req, res) =>{
-    console.log("TWITCH USER:", process.env.TWITCH_USERNAME);
-    console.log("TWITCH TOKEN:", process.env.TWITCH_OAUTH?.slice(0, 15));
     res.json({ ok: true});
 });
 
