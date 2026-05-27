@@ -8,6 +8,7 @@ app.use(express.json());
 
 let data = loadData();
 let authState = loadAuth();
+const cooldowns = new Set();
 
 function loadAuth() {
     try {
@@ -59,6 +60,22 @@ function getStreamer(streamer) {
     return data.streamers[streamer];
 }
 
+function isOnCooldown(user, command) {
+    const key = `${user}:${command}`;
+
+    if (cooldowns.has(key)) {
+        return true;
+    }
+
+    cooldowns.add(key);
+
+    setTimeout(() => {
+        cooldowns.delete(key);
+    }, 10000);
+
+    return false;
+}
+
 const client = new tmi.Client({
     identity: {
         username: "gddeathpredictionbot",
@@ -78,10 +95,13 @@ client.on("message", (channel, tags, message, self) => {
 
     if (msg === "-verify") {
         const user = tags.username.toLowerCase();
+
+        if (isOnCooldown(user, "verify")) return;
+
         const auth = authState[user];
         console.log("VERIFY ATTEMPT", user, auth);
 
-        if (!auth || auth.state !== "PENDING"){
+        if (!auth || auth.state !== "PENDING" || channel != user){
             console.log("No auth request or wrong state for", user, "STATE:", auth.state);
             return;
         }
@@ -98,17 +118,23 @@ client.on("message", (channel, tags, message, self) => {
 
     if (msg === "-points"){
         const user = tags.username;
-        const score = streamer.points[user] || 0;
 
+        if (isOnCooldown(user, "points")) return;
+
+        const score = streamer.points[user] || 0;
         client.say(channel, `@${user} has ${score} points`);
     }
     if (msg.startsWith("-points ")) {
         const target = msg.split(" ")[1].replace("@", "").toLowerCase();
         const score = streamer.points[user] || 0;
 
+        if (isOnCooldown(user, "points")) return;
+
         client.say(channel, `${target} has ${score} points`);
     }
     if (msg === "-leaderboard") {
+        
+        if (isOnCooldown(tags.username, "leaderboard")) return;
 
         const top = Object.entries(streamer.points).sort((a, b) => b[1] - a[1]).slice(0, 5);
 
@@ -120,6 +146,10 @@ client.on("message", (channel, tags, message, self) => {
         const text = top.map(([user, pts], i) => `${i + 1}. ${user} (${pts})`).join(" | ");
 
         client.say(channel, `Top players: ${text}`);
+    }
+    if (msg === "-commands"){
+        if (isOnCooldown(tags.username, "commands")) return;
+        client.say(channel, "List of commands: -leaderboard, -points");
     }
     
     if (!streamer.acceptingGuesses) return;
@@ -219,8 +249,9 @@ app.post("/session/:streamer", (req, res) => {
         return res.status(403).send("Not ready");
     }
 
-    if (!auth.sessionToken) {
+    if (!auth.sessionToken || auth.expiresAt < Date.now()) {
         auth.sessionToken = generateToken();
+        auth.expiresAt = Date.now() + 3600000; // 1 hour
     }
     auth.state = "ACTIVE";
     saveAuth();
@@ -299,10 +330,10 @@ app.post("/death/:streamer/:percent/:range/:delay", async (req, res) => {
             streamer.points[winner] += 1;
             saveData();
 
-            client.say(req.params.streamer, `${winner} voitti! Yhteensä pisteitä: ${streamer.points[winner]} (kuolema: ${death}%)`);
+            client.say(req.params.streamer, `${winner} won! Total points: ${streamer.points[winner]} (Death: ${death}%)`);
         }
         else{
-            client.say(req.params.streamer, `kukaan ei voittanut... (kuolema: ${death}%)`);
+            client.say(req.params.streamer, `Nobody won... (Death: ${death}%)`);
         }
     }, delay);
 });
@@ -337,10 +368,10 @@ app.post("/complete/:streamer/:delay", async (req, res) => {
             streamer.points[winner] += 2;
             saveData();
 
-            client.say(req.params.streamer, `GG!! Gabest veti tason, ${winner} voitti! Yhteensä pisteitä: ${streamer.points[winner]}`);
+            client.say(req.params.streamer, `GG!! ${req.params.streamer} beat the level, ${winner} won! Total points: ${streamer.points[winner]}`);
         }
         else{
-            client.say(req.params.streamer, `GG!! Gabest veti tason, mutta kukaan ei arvannut sitä...`);
+            client.say(req.params.streamer, `GG!! ${req.params.streamer} beat the level, but nobody guessed that...`);
         }
     }, delay);
 });
