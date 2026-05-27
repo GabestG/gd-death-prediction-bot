@@ -91,11 +91,11 @@ client.on("disconnected", (reason) => {
 client.on("message", (channel, tags, message, self) => {
     if (self) return;
 
+    const user = tags.username.toLowerCase();
     const streamer = getStreamer(channel);
     const msg = message.toLowerCase();
 
     if (msg === "-verify") {
-        const user = tags.username.toLowerCase();
 
         if (isOnCooldown(user, "verify")) return;
 
@@ -118,7 +118,6 @@ client.on("message", (channel, tags, message, self) => {
     }
 
     if (msg === "-points"){
-        const user = tags.username;
 
         if (isOnCooldown(user, "points")) return;
 
@@ -135,7 +134,7 @@ client.on("message", (channel, tags, message, self) => {
     }
     if (msg === "-leaderboard") {
         
-        if (isOnCooldown(tags.username, "leaderboard")) return;
+        if (isOnCooldown(user, "leaderboard")) return;
 
         const top = Object.entries(streamer.points).sort((a, b) => b[1] - a[1]).slice(0, 5);
 
@@ -149,13 +148,12 @@ client.on("message", (channel, tags, message, self) => {
         client.say(channel, `Top players: ${text}`);
     }
     if (msg === "-commands"){
-        if (isOnCooldown(tags.username, "commands")) return;
+        if (isOnCooldown(user, "commands")) return;
         client.say(channel, "List of commands: -leaderboard, -points");
     }
     
     if (!streamer.acceptingGuesses) return;
 
-    const user = tags.username.toLowerCase();
     if (streamer.guesses[user] !== undefined) return;
 
     const guess = parseInt(message);
@@ -184,6 +182,8 @@ client.on("connected", async ()=> {
 app.use(express.json());
 
 app.get("/ping", (req, res) =>{
+    console.log("TWITCH USER:", process.env.TWITCH_USERNAME);
+    console.log("TWITCH TOKEN:", process.env.TWITCH_OAUTH?.slice(0, 15));
     res.json({ ok: true});
 });
 
