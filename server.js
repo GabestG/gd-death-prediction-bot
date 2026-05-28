@@ -96,7 +96,6 @@ client.on("disconnected", (reason) => {
 
 client.on("message", (channel, tags, message, self) => {
     if (self) return;
-    console.log("MESSAGE EVENT FIRED:", channel, message);
 
     const user = tags.username.toLowerCase();
     const streamer = getStreamer(channel);
@@ -215,7 +214,7 @@ app.post("/connect/:streamer", async (req, res) =>{
 
     setTimeout(() => {
         client.say(streamer, `${streamer} type -verify to connect GD Death Prediction Mod to your chat`);
-    }, 500);
+    }, 1000);
 
     res.sendStatus(200);
 });
