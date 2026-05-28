@@ -115,6 +115,7 @@ client.on("message", (channel, tags, message, self) => {
         auth.state = "VERIFIED";
         auth.verifiedAt = Date.now();
         auth.sessionToken = generateToken();
+        auth.ownerToken = generateToken();
         saveAuth();
 
         console.log("VERIFIED", user);
@@ -252,7 +253,7 @@ app.post("/session/:streamer", (req, res) => {
 
     const auth = authState[streamer];
 
-    if (!auth || (auth.state === "PENDING")) {
+    if (!auth || (auth.state === "PENDING") || auth.ownerToken !== ownerToken) {
         return res.status(403).send("Not ready");
     }
 
@@ -266,7 +267,8 @@ app.post("/session/:streamer", (req, res) => {
     auth.activatedAt = Date.now();
 
     res.json({
-        token: auth.sessionToken
+        token: auth.sessionToken,
+        owner: auth.ownerToken
     });
 });
 
@@ -275,7 +277,9 @@ app.post("/go/:streamer/:message", (req, res) => {
     const auth = authState[streamerName];
     console.log("GO EVENT", streamerName);
     const token = req.headers.authorization;
-    if (!auth || auth.sessionToken !== token){
+    const ownerToken = req.headers.owner;
+
+    if (!auth || auth.sessionToken !== token || auth.ownerToken !== ownerToken){
         return res.sendStatus(403);
     }
     
@@ -294,7 +298,9 @@ app.post("/stop/:streamer/:message", (req, res) => {
     const streamerName = req.params.streamer.toLowerCase()
     const auth = authState[streamerName];
     const token = req.headers.authorization;
-    if (!auth || auth.sessionToken !== token){
+    const ownerToken = req.headers.owner;
+
+    if (!auth || auth.sessionToken !== token || auth.ownerToken !== ownerToken){
         return res.sendStatus(403);
     }
     
@@ -311,7 +317,9 @@ app.post("/death/:streamer/:percent/:range/:delay", async (req, res) => {
     const streamerName = req.params.streamer.toLowerCase()
     const auth = authState[streamerName];
     const token = req.headers.authorization;
-    if (!auth || auth.sessionToken !== token){
+    const ownerToken = req.headers.owner;
+
+    if (!auth || auth.sessionToken !== token || auth.ownerToken !== ownerToken){
         return res.sendStatus(403);
     }
 
@@ -354,7 +362,9 @@ app.post("/complete/:streamer/:delay", async (req, res) => {
     const streamerName = req.params.streamer.toLowerCase()
     const auth = authState[streamerName];
     const token = req.headers.authorization;
-    if (!auth || auth.sessionToken !== token){
+    const ownerToken = req.headers.owner;
+    
+    if (!auth || auth.sessionToken !== token || auth.ownerToken !== ownerToken){
         return res.sendStatus(403);
     }
 
