@@ -96,6 +96,7 @@ client.on("disconnected", (reason) => {
 
 client.on("message", (channel, tags, message, self) => {
     if (self) return;
+    console.log("MESSAGE EVENT FIRED:", channel, message);
 
     const user = tags.username.toLowerCase();
     const streamer = getStreamer(channel);
@@ -103,8 +104,6 @@ client.on("message", (channel, tags, message, self) => {
     const msg = message.toLowerCase();
 
     if (msg === "-verify") {
-
-        if (isOnCooldown(user, "verify")) return;
 
         const auth = authState[user];
         console.log("VERIFY ATTEMPT", user, auth);
@@ -115,13 +114,13 @@ client.on("message", (channel, tags, message, self) => {
         }
 
         auth.state = "VERIFIED";
-        saveAuth();
         auth.verifiedAt = Date.now();
         auth.sessionToken = generateToken();
+        saveAuth();
 
         console.log("VERIFIED", user);
 
-        client.say(channel, "GD death prediction bot connected");
+        client.say(channel, "GD Death Prediction Bot connected");
     }
 
     if (msg === "-points"){
@@ -215,8 +214,8 @@ app.post("/connect/:streamer", async (req, res) =>{
     console.log(`${streamer} connected`);
 
     setTimeout(() => {
-        client.say(streamer, `${streamer} type -verify to connect DeathPrediction mod to your chat`);
-    }, 1000);
+        client.say(streamer, `${streamer} type -verify to connect GD Death Prediction Mod to your chat`);
+    }, 500);
 
     res.sendStatus(200);
 });
@@ -242,7 +241,7 @@ app.post("/disconnect/:streamer", async (req, res) =>{
     saveAuth();
 
     console.log(`${streamer} disconnected`);
-    client.say(streamer, `DeathPrediction mod disconnected from chat`);
+    client.say(streamer, `GD Death Prediction Mod disconnected from chat`);
     await client.part(streamer);
 
     res.sendStatus(200);
