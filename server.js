@@ -272,6 +272,7 @@ app.post("/session/:streamer", (req, res) => {
 
 app.post("/go/:streamer/:message", (req, res) => {
     const auth = authState[req.params.streamer];
+    console.log("GO EVENT", req.params.streamer);
     const token = req.headers.authorization;
     if (!auth || auth.sessionToken !== token){
         return res.sendStatus(403);
