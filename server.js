@@ -193,7 +193,7 @@ app.get("/ping", (req, res) =>{
 });
 
 app.get("/status/:streamer", (req, res) => {
-    const streamer = getStreamer(req.params.streamer);
+    const streamer = req.params.streamer.toLowerCase();
     const auth = authState[streamer];
 
     if (!auth) {
@@ -205,7 +205,7 @@ app.get("/status/:streamer", (req, res) => {
 });
 
 app.post("/connect/:streamer", async (req, res) =>{
-    const streamer = getStreamer(req.params.streamer);
+    const streamer = req.params.streamer.toLowerCase();
 
     authState[streamer] = {
         state: "PENDING", requestedAt: Date.now()
@@ -221,7 +221,7 @@ app.post("/connect/:streamer", async (req, res) =>{
 });
 
 app.post("/cancel/:streamer", (req, res) => {
-    const streamer = getStreamer(req.params.streamer);
+    const streamer = req.params.streamer.toLowerCase();
     const auth = authState[streamer];
 
     if (auth && auth.state === "PENDING") {
@@ -234,7 +234,7 @@ app.post("/cancel/:streamer", (req, res) => {
 });
 
 app.post("/disconnect/:streamer", async (req, res) =>{
-    const streamer = getStreamer(req.params.streamer);
+    const streamer = req.params.streamer.toLowerCase();
     streamer.guesses = {};
 
     delete authState[streamer];
@@ -248,7 +248,7 @@ app.post("/disconnect/:streamer", async (req, res) =>{
 });
 
 app.post("/session/:streamer", (req, res) => {
-    const streamer = getStreamer(req.params.streamer);
+    const streamer = req.params.streamer.toLowerCase();
     streamer.guesses = {};
     console.log("session");
 
