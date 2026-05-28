@@ -9,7 +9,7 @@ app.use(express.json());
 
 let data = loadData();
 let authState = loadAuth();
-const cooldowns = new Set();
+const cooldowns = new Map();
 
 function loadAuth() {
     try {
@@ -20,13 +20,19 @@ function loadAuth() {
 }
 
 function saveAuth() {
-    fs.writeFileSync("auth.json", JSON.stringify(authState, null, 2));
+    fs.writeFileSync("auth.json.tmp", JSON.stringify(authState, null, 2));
+    fs.renameSync("auth.json.tmp", "auth.json");
 }
 
 function loadData() {
     try {
         return JSON.parse(fs.readFileSync("points.json", "utf8"));
-    } catch {
+    } catch (err) {
+        console.error("Failed to load points.json", err);
+
+        if (fs.existsSync("points.json")){
+            process.exit(1);
+        }
         return { streamers: {} };
     }
 }
@@ -44,7 +50,8 @@ function saveData() {
         };
     }
 
-    fs.writeFileSync("points.json", JSON.stringify(cleanData, null, 2));
+    fs.writeFileSync("points.json.tmp", JSON.stringify(cleanData, null, 2));
+    fs.renameSync("points.json.tmp", "points.json");
 }
 
 function getStreamer(streamer) {
@@ -63,16 +70,15 @@ function getStreamer(streamer) {
 
 function isOnCooldown(user, command) {
     const key = `${user}:${command}`;
+    const now = Date.now();
 
-    if (cooldowns.has(key)) {
+    const lastUsed = cooldowns.get(key);
+
+    if (lastUsed && now - lastUsed < 10000) {
         return true;
     }
 
-    cooldowns.add(key);
-
-    setTimeout(() => {
-        cooldowns.delete(key);
-    }, 10000);
+    cooldowns.set(key, now);
 
     return false;
 }
@@ -187,7 +193,7 @@ app.get("/ping", (req, res) =>{
 });
 
 app.get("/status/:streamer", (req, res) => {
-    const streamer = req.params.streamer.toLowerCase();
+    const streamer = getStreamer(req.params.streamer);
     const auth = authState[streamer];
 
     if (!auth) {
@@ -199,7 +205,7 @@ app.get("/status/:streamer", (req, res) => {
 });
 
 app.post("/connect/:streamer", async (req, res) =>{
-    const streamer = req.params.streamer.toLowerCase();
+    const streamer = getStreamer(req.params.streamer);
 
     authState[streamer] = {
         state: "PENDING", requestedAt: Date.now()
@@ -215,7 +221,7 @@ app.post("/connect/:streamer", async (req, res) =>{
 });
 
 app.post("/cancel/:streamer", (req, res) => {
-    const streamer = req.params.streamer.toLowerCase();
+    const streamer = getStreamer(req.params.streamer);
     const auth = authState[streamer];
 
     if (auth && auth.state === "PENDING") {
@@ -228,7 +234,7 @@ app.post("/cancel/:streamer", (req, res) => {
 });
 
 app.post("/disconnect/:streamer", async (req, res) =>{
-    const streamer = req.params.streamer.toLowerCase();
+    const streamer = getStreamer(req.params.streamer);
     streamer.guesses = {};
 
     delete authState[streamer];
@@ -242,8 +248,9 @@ app.post("/disconnect/:streamer", async (req, res) =>{
 });
 
 app.post("/session/:streamer", (req, res) => {
-    const streamer = req.params.streamer.toLowerCase();
+    const streamer = getStreamer(req.params.streamer);
     streamer.guesses = {};
+    console.log("session");
 
     const auth = authState[streamer];
 
@@ -251,7 +258,7 @@ app.post("/session/:streamer", (req, res) => {
         return res.status(403).send("Not ready");
     }
 
-    if (!auth.sessionToken || auth.expiresAt < Date.now()) {
+    if (!auth.sessionToken || !auth.expiresAt || auth.expiresAt < Date.now()) {
         auth.sessionToken = generateToken();
         auth.expiresAt = Date.now() + 3600000; // 1 hour
     }
