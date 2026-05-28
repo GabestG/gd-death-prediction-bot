@@ -212,6 +212,7 @@ app.post("/connect/:streamer", async (req, res) =>{
     };
     saveAuth();
     await client.join(streamer);
+    console.log(`${streamer} connected`);
 
     setTimeout(() => {
         client.say(streamer, `${streamer} type -verify to connect DeathPrediction mod to your chat`);
@@ -250,7 +251,6 @@ app.post("/disconnect/:streamer", async (req, res) =>{
 app.post("/session/:streamer", (req, res) => {
     const streamer = req.params.streamer.toLowerCase();
     streamer.guesses = {};
-    console.log("session");
 
     const auth = authState[streamer];
 
@@ -260,6 +260,7 @@ app.post("/session/:streamer", (req, res) => {
 
     if (!auth.sessionToken || !auth.expiresAt || auth.expiresAt < Date.now()) {
         auth.sessionToken = generateToken();
+        console.log(`${streamer} sessiontoken generated`);
         auth.expiresAt = Date.now() + 3600000; // 1 hour
     }
     auth.state = "ACTIVE";
