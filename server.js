@@ -271,8 +271,9 @@ app.post("/session/:streamer", (req, res) => {
 });
 
 app.post("/go/:streamer/:message", (req, res) => {
-    const auth = authState[req.params.streamer];
-    console.log("GO EVENT", req.params.streamer);
+    const streamerName = req.params.streamer.toLowerCase()
+    const auth = authState[streamerName];
+    console.log("GO EVENT", streamerName);
     const token = req.headers.authorization;
     if (!auth || auth.sessionToken !== token){
         return res.sendStatus(403);
@@ -284,13 +285,14 @@ app.post("/go/:streamer/:message", (req, res) => {
     streamer.guesses = {};
 
     const message = decodeURIComponent(req.params.message);
-    client.say(`#${req.params.streamer}`, message);
+    client.say(streamerName, message);
 
     res.sendStatus(200);
 });
 
 app.post("/stop/:streamer/:message", (req, res) => {
-    const auth = authState[req.params.streamer];
+    const streamerName = req.params.streamer.toLowerCase()
+    const auth = authState[streamerName];
     const token = req.headers.authorization;
     if (!auth || auth.sessionToken !== token){
         return res.sendStatus(403);
@@ -300,13 +302,14 @@ app.post("/stop/:streamer/:message", (req, res) => {
 
     streamer.acceptingGuesses = false;
     const message = decodeURIComponent(req.params.message);
-    client.say(`#${req.params.streamer}`, message);
+    client.say(streamerName, message);
     
     res.sendStatus(200);
 });
 
 app.post("/death/:streamer/:percent/:range/:delay", async (req, res) => {
-    const auth = authState[req.params.streamer];
+    const streamerName = req.params.streamer.toLowerCase()
+    const auth = authState[streamerName];
     const token = req.headers.authorization;
     if (!auth || auth.sessionToken !== token){
         return res.sendStatus(403);
@@ -339,16 +342,17 @@ app.post("/death/:streamer/:percent/:range/:delay", async (req, res) => {
             streamer.points[winner] += 1;
             saveData();
 
-            client.say(`#${req.params.streamer}`, `${winner} won! Total points: ${streamer.points[winner]} (Death: ${death}%)`);
+            client.say(streamerName, `${winner} won! Total points: ${streamer.points[winner]} (Death: ${death}%)`);
         }
         else{
-            client.say(`#${req.params.streamer}`, `Nobody won... (Death: ${death}%)`);
+            client.say(streamerName, `Nobody won... (Death: ${death}%)`);
         }
     }, delay);
 });
 
 app.post("/complete/:streamer/:delay", async (req, res) => {
-    const auth = authState[req.params.streamer];
+    const streamerName = req.params.streamer.toLowerCase()
+    const auth = authState[streamerName];
     const token = req.headers.authorization;
     if (!auth || auth.sessionToken !== token){
         return res.sendStatus(403);
@@ -377,10 +381,10 @@ app.post("/complete/:streamer/:delay", async (req, res) => {
             streamer.points[winner] += 2;
             saveData();
 
-            client.say(`#${req.params.streamer}`, `GG!! ${req.params.streamer} beat the level, ${winner} won! Total points: ${streamer.points[winner]}`);
+            client.say(streamerName, `GG!! ${req.params.streamer} beat the level, ${winner} won! Total points: ${streamer.points[winner]}`);
         }
         else{
-            client.say(`#${req.params.streamer}`, `GG!! ${req.params.streamer} beat the level, but nobody guessed that...`);
+            client.say(streamerName, `GG!! ${req.params.streamer} beat the level, but nobody guessed that...`);
         }
     }, delay);
 });
