@@ -216,7 +216,7 @@ app.post("/connect/:streamer", async (req, res) =>{
 
     setTimeout(() => {
         client.say(streamer, `${streamer} type -verify to connect DeathPrediction mod to your chat`);
-    }, 500);
+    }, 1000);
 
     res.sendStatus(200);
 });
