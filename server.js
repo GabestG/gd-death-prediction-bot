@@ -214,7 +214,7 @@ app.post("/connect/:streamer", async (req, res) =>{
 
     setTimeout(() => {
         client.say(streamer, `${streamer} type -verify to connect GD Death Prediction Mod to your chat`);
-    }, 1000);
+    }, 1500);
 
     res.sendStatus(200);
 });
