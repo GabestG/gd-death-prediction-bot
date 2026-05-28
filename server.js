@@ -330,7 +330,7 @@ app.post("/death/:streamer/:percent/:range/:delay", async (req, res) => {
         for (const [user, guess] of Object.entries(streamer.guesses)) {
             const diff = Math.abs(guess - death);
             
-            if (diff <= bestDiff) {
+            if (diff < bestDiff) {
                 bestDiff = diff;
                 winner = user;
             }
