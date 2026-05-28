@@ -284,7 +284,7 @@ app.post("/go/:streamer/:message", (req, res) => {
     streamer.guesses = {};
 
     const message = decodeURIComponent(req.params.message);
-    client.say(req.params.streamer, message);
+    client.say(`#${req.params.streamer}`, message);
 
     res.sendStatus(200);
 });
@@ -300,7 +300,7 @@ app.post("/stop/:streamer/:message", (req, res) => {
 
     streamer.acceptingGuesses = false;
     const message = decodeURIComponent(req.params.message);
-    client.say(req.params.streamer, message);
+    client.say(`#${req.params.streamer}`, message);
     
     res.sendStatus(200);
 });
@@ -339,10 +339,10 @@ app.post("/death/:streamer/:percent/:range/:delay", async (req, res) => {
             streamer.points[winner] += 1;
             saveData();
 
-            client.say(req.params.streamer, `${winner} won! Total points: ${streamer.points[winner]} (Death: ${death}%)`);
+            client.say(`#${req.params.streamer}`, `${winner} won! Total points: ${streamer.points[winner]} (Death: ${death}%)`);
         }
         else{
-            client.say(req.params.streamer, `Nobody won... (Death: ${death}%)`);
+            client.say(`#${req.params.streamer}`, `Nobody won... (Death: ${death}%)`);
         }
     }, delay);
 });
@@ -377,10 +377,10 @@ app.post("/complete/:streamer/:delay", async (req, res) => {
             streamer.points[winner] += 2;
             saveData();
 
-            client.say(req.params.streamer, `GG!! ${req.params.streamer} beat the level, ${winner} won! Total points: ${streamer.points[winner]}`);
+            client.say(`#${req.params.streamer}`, `GG!! ${req.params.streamer} beat the level, ${winner} won! Total points: ${streamer.points[winner]}`);
         }
         else{
-            client.say(req.params.streamer, `GG!! ${req.params.streamer} beat the level, but nobody guessed that...`);
+            client.say(`#${req.params.streamer}`, `GG!! ${req.params.streamer} beat the level, but nobody guessed that...`);
         }
     }, delay);
 });
