@@ -197,6 +197,13 @@ app.get("/status/:streamer", (req, res) => {
     if (!auth) {
         return res.json({ state: "DISCONNECTED" });
     }
+    if (auth.state === "PENDING") {
+        if (Date.now() - auth.requestedAt > 60000) {
+            delete authState[streamer];
+            saveAuth();
+            return res.json({ state: "DISCONNECTED"});
+        }
+    }
 
     console.log("STATUS", streamer, auth);
     res.json({ state: auth.state });
@@ -224,7 +231,7 @@ app.post("/cancel/:streamer", (req, res) => {
     const auth = authState[streamer];
 
     if (auth && auth.state === "PENDING") {
-        delete auth;
+        delete authState[streamer];
         console.log(`${streamer} auth cancelled`);
         saveAuth();
     }
@@ -243,7 +250,7 @@ app.post("/disconnect/:streamer", async (req, res) =>{
 
     streamer.guesses = {};
 
-    delete auth;
+    delete authState[streamer];
     saveAuth();
 
     console.log(`${streamer} disconnected`);
