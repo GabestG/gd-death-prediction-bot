@@ -222,8 +222,9 @@ app.post("/connect/:streamer", async (req, res) =>{
 app.post("/cancel/:streamer", (req, res) => {
     const streamer = req.params.streamer.toLowerCase();
     const auth = authState[streamer];
+    const token = req.headers.authorization;
 
-    if (auth && auth.state === "PENDING") {
+    if (auth && auth.state === "PENDING" && auth.sessionToken === token) {
         delete authState[streamer];
         console.log(`${streamer} auth cancelled`);
         saveAuth();
@@ -233,6 +234,11 @@ app.post("/cancel/:streamer", (req, res) => {
 });
 
 app.post("/disconnect/:streamer", async (req, res) =>{
+    const token = req.headers.authorization;
+
+    if (!auth || auth.sessionToken !== token){
+        return res.sendStatus(403);
+    }
     const streamer = req.params.streamer.toLowerCase();
     streamer.guesses = {};
 
