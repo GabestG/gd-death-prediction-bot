@@ -222,9 +222,8 @@ app.post("/connect/:streamer", async (req, res) =>{
 app.post("/cancel/:streamer", (req, res) => {
     const streamer = req.params.streamer.toLowerCase();
     const auth = authState[streamer];
-    const token = req.headers.authorization;
 
-    if (auth && auth.state === "PENDING" && auth.sessionToken === token) {
+    if (auth && auth.state === "PENDING") {
         delete auth;
         console.log(`${streamer} auth cancelled`);
         saveAuth();
