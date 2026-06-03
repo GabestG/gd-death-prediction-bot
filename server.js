@@ -231,7 +231,7 @@ app.post("/connect/:streamer", async (req, res) =>{
     res.sendStatus(200);
 });
 
-app.post("/cancel/:streamer", (req, res) => {
+app.post("/cancel/:streamer", async (req, res) => {
     const streamer = req.params.streamer.toLowerCase();
     const auth = authState[streamer];
 
