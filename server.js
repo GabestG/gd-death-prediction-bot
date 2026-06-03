@@ -211,8 +211,13 @@ app.get("/status/:streamer", (req, res) => {
 
 app.post("/connect/:streamer", async (req, res) =>{
     const streamer = req.params.streamer.toLowerCase();
+    const auth = authState[streamer];
 
-    authState[streamer] = {
+    if (auth && (auth.state === "ACTIVE" || auth.state === "VERIFIED")){
+        return res.status(403).send("Already active");
+    }
+
+    auth = {
         state: "PENDING", requestedAt: Date.now()
     };
     saveAuth();
@@ -233,6 +238,7 @@ app.post("/cancel/:streamer", (req, res) => {
     if (auth && auth.state === "PENDING") {
         delete authState[streamer];
         console.log(`${streamer} auth cancelled`);
+        await client.part(streamer);
         saveAuth();
     }
 
