@@ -113,8 +113,9 @@ client.on("message", (channel, tags, message, self) => {
         }
 
         auth.state = "VERIFIED";
-        auth.verifiedAt = Date.now();
+        auth.clientToken = auth.pendingClientToken
         auth.sessionToken = generateToken();
+
         saveAuth();
 
         console.log("VERIFIED", user);
@@ -218,7 +219,9 @@ app.post("/connect/:streamer", async (req, res) =>{
     }
 
     authState[streamer] = {
-        state: "PENDING", requestedAt: Date.now()
+        state: "PENDING", 
+        requestedAt: Date.now(),
+        pendingClientToken: req.headers["client"]
     };
     saveAuth();
     await client.join(streamer);
@@ -254,7 +257,7 @@ app.post("/disconnect/:streamer", async (req, res) =>{
         return res.sendStatus(403);
     }
 
-    streamer.guesses = {};
+    getStreamer(streamer).guesses = {};
 
     delete authState[streamer];
     saveAuth();
@@ -268,12 +271,14 @@ app.post("/disconnect/:streamer", async (req, res) =>{
 
 app.post("/session/:streamer", (req, res) => {
     const streamer = req.params.streamer.toLowerCase();
-    getStreamer(streamer).guesses = {};
 
     const auth = authState[streamer];
 
-    if (!auth || (auth.state === "PENDING")) {
+    if (!auth || (auth.state !== "VERIFIED" && auth.state!== "ACTIVE")) {
         return res.status(403).send("Not ready");
+    }
+    if (auth.clientToken !== req.headers["client"]){
+        return res.status(403).send("Wrong client");
     }
 
     auth.sessionToken = generateToken();
@@ -281,16 +286,16 @@ app.post("/session/:streamer", (req, res) => {
 
     auth.state = "ACTIVE";
     saveAuth();
+    getStreamer(streamer).guesses = {};
 
     res.json({
-        token: auth.sessionToken,
+        token: auth.sessionToken
     });
 });
 
 app.post("/go/:streamer/:message", (req, res) => {
     const streamerName = req.params.streamer.toLowerCase()
     const auth = authState[streamerName];
-    console.log("GO EVENT", streamerName);
     const token = req.headers.authorization;
 
     if (!auth || auth.sessionToken !== token){
