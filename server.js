@@ -217,7 +217,7 @@ app.post("/connect/:streamer", async (req, res) =>{
         return res.status(403).send("Already active");
     }
 
-    auth = {
+    authState[streamer] = {
         state: "PENDING", requestedAt: Date.now()
     };
     saveAuth();
