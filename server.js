@@ -114,6 +114,7 @@ client.on("message", (channel, tags, message, self) => {
 
         auth.state = "VERIFIED";
         auth.clientToken = auth.pendingClientToken
+        delete auth.pendingClientToken;
         auth.sessionToken = generateToken();
 
         saveAuth();
@@ -198,6 +199,11 @@ app.get("/status/:streamer", (req, res) => {
     if (!auth) {
         return res.json({ state: "DISCONNECTED" });
     }
+    
+    if (auth.clientToken !== req.headers["client"]){
+        return res.status(403).send("Wrong client");
+    }
+    
     if (auth.state === "PENDING") {
         if (Date.now() - auth.requestedAt > 60000) {
             delete authState[streamer];
@@ -219,9 +225,7 @@ app.post("/connect/:streamer", async (req, res) =>{
     }
 
     authState[streamer] = {
-        state: "PENDING", 
-        requestedAt: Date.now(),
-        pendingClientToken: req.headers["client"]
+        state: "PENDING", requestedAt: Date.now(), pendingClientToken: req.headers["client"]
     };
     saveAuth();
     await client.join(streamer);
