@@ -209,7 +209,10 @@ app.get("/status/:streamer", (req, res) => {
     }
 
     if (auth.clientToken !== req.headers["client"]){
-        return res.status(403).send("Wrong client");
+        if (auth.state === "VERIFIED" || auth.state === "ACTIVE"){
+            return res.json({ state: "ERROR"});
+        }
+        return res.json({ state: auth.state });
     }
 
     console.log("STATUS", streamer, auth);
