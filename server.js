@@ -199,17 +199,17 @@ app.get("/status/:streamer", (req, res) => {
     if (!auth) {
         return res.json({ state: "DISCONNECTED" });
     }
-    
-    if (auth.clientToken !== req.headers["client"]){
-        return res.status(403).send("Wrong client");
-    }
-    
+
     if (auth.state === "PENDING") {
         if (Date.now() - auth.requestedAt > 60000) {
             delete authState[streamer];
             saveAuth();
             return res.json({ state: "DISCONNECTED"});
         }
+    }
+
+    if (auth.clientToken !== req.headers["client"]){
+        return res.status(403).send("Wrong client");
     }
 
     console.log("STATUS", streamer, auth);
