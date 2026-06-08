@@ -133,7 +133,7 @@ client.on("message", (channel, tags, message, self) => {
     }
     if (msg.startsWith("-points ")) {
         const target = msg.split(" ")[1].replace("@", "").toLowerCase();
-        const score = streamer.points[user] || 0;
+        const score = streamer.points[target] || 0;
 
         if (isOnCooldown(user, "points")) return;
 
