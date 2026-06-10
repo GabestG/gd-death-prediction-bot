@@ -370,7 +370,7 @@ app.post("/death/:streamer/:percent/:range/:delay/:tie", async (req, res) => {
     const death = parseInt(req.params.percent);
     const range = parseInt(req.params.range);
     const delay = parseFloat(req.params.delay) * 1000;
-    const tie = parseBool(req.params.tie);
+    const tie = req.params.tie;
 
     res.sendStatus(200);
 
@@ -427,7 +427,7 @@ app.post("/complete/:streamer/:delay/:tie", async (req, res) => {
     }
 
     const streamer = getStreamer(req.params.streamer);
-    const tie = parseBool(req.params.tie);
+    const tie = req.params.tie;
     const delay = parseFloat(req.params.delay) * 1000;
 
     res.sendStatus(200);
