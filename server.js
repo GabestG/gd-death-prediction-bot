@@ -392,12 +392,15 @@ app.post("/death/:streamer/:percent/:range/:delay/:tie", async (req, res) => {
         }
 
         if (winner.length > 0) {
+
+            let reward = 0;
+
             for (const { user, guess } of winner){
                 if (!streamer.points[user]) {
                     streamer.points[user] = 0;
                 }
 
-                let reward = Math.round(guess / 20);
+                reward = Math.round(guess / 20);
 
                 if (reward < 1) {
                     reward = 1;
