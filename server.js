@@ -386,7 +386,7 @@ app.post("/death/:streamer/:percent/:range/:delay/:tie", async (req, res) => {
                 bestDiff = diff;
                 winner = [{ user, guess }];
             }
-            else if (tie && diff === bestDiff){
+            else if (tie === "true" && diff === bestDiff){
                 winner.push({ user, guess})
             }
         }
@@ -437,14 +437,11 @@ app.post("/complete/:streamer/:delay/:tie", async (req, res) => {
         let winner = [];
 
         for (const [user, guess] of Object.entries(streamer.guesses)) {
-            const diff = Math.abs(guess - death);
             
-            if (diff < bestDiff) {
-                bestDiff = diff;
-                winner = [{ user, guess }];
-            }
-            else if (tie && diff === bestDiff){
-                winner.push({ user, guess})
+            if (guess === 100) {
+                winner.push({ user, guess});
+
+                if (tie === "false") break;
             }
         }
 
