@@ -154,9 +154,28 @@ client.on("message", (channel, tags, message, self) => {
 
         client.say(channel, `Top players: ${text}`);
     }
+    if (msg === "-clear" && streamerName === user) {
+        streamer.points = {};
+        saveData();
+
+        client.say(channel, "All points have been cleared");
+    }
+    if (msg.startsWith("-clear ")) {
+        const target = msg.split(" ")[1].replace("@", "").toLowerCase();
+        if (target === user){
+            if (isOnCooldown(user, "clear")) return;
+            delete streamer.points[target];
+            client.say(channel, `${target} points have been cleared`);
+        }
+        else if (user === streamerName){
+            delete streamer.points[target];
+            client.say(channel, `${target} points have been cleared`)
+        }
+        saveData();
+    }
     if (msg === "-commands"){
         if (isOnCooldown(user, "commands")) return;
-        client.say(channel, "List of commands: -leaderboard, -points");
+        client.say(channel, "List of commands: -leaderboard, -points (@user), -clear (@user)");
     }
     
     if (!streamer.acceptingGuesses) return;
@@ -338,7 +357,7 @@ app.post("/stop/:streamer/:message", (req, res) => {
     res.sendStatus(200);
 });
 
-app.post("/death/:streamer/:percent/:range/:delay", async (req, res) => {
+app.post("/death/:streamer/:percent/:range/:delay:/tie", async (req, res) => {
     const streamerName = req.params.streamer.toLowerCase()
     const auth = authState[streamerName];
     const token = req.headers.authorization;
@@ -351,12 +370,13 @@ app.post("/death/:streamer/:percent/:range/:delay", async (req, res) => {
     const death = parseInt(req.params.percent);
     const range = parseInt(req.params.range);
     const delay = parseFloat(req.params.delay) * 1000;
+    const tie = parseBool(req.params.tie);
 
     res.sendStatus(200);
 
     setTimeout(() => {
 
-        let winner = null;
+        let winner = [];
         let bestDiff = range;
 
         for (const [user, guess] of Object.entries(streamer.guesses)) {
@@ -364,17 +384,32 @@ app.post("/death/:streamer/:percent/:range/:delay", async (req, res) => {
             
             if (diff < bestDiff) {
                 bestDiff = diff;
-                winner = user;
+                winner = [{ user, guess }];
+            }
+            else if (tie && diff === bestDiff){
+                winner.push({ user, guess})
             }
         }
 
-        if (winner) {
-            if (!streamer.points[winner]) streamer.points[winner] = 0;
+        if (winner.length > 0) {
+            for (const { user, guess } of winner){
+                if (!streamer.points[user]) {
+                    streamer.points[user] = 0;
+                }
 
-            streamer.points[winner] += 1;
+                let reward = Math.round(guess / 20);
+
+                if (reward < 1) {
+                    reward = 1;
+                }
+
+                streamer.points[user] += reward;
+            }
+
             saveData();
+            const winners = winner.map(w => w.user).join(", ");
 
-            client.say(streamerName, `${winner} won! Total points: ${streamer.points[winner]} (Death: ${death}%)`);
+            client.say(streamerName, `${winners} won! Reward: ${reward} points! (Death: ${death}%)`);
         }
         else{
             client.say(streamerName, `Nobody won... (Death: ${death}%)`);
@@ -382,7 +417,7 @@ app.post("/death/:streamer/:percent/:range/:delay", async (req, res) => {
     }, delay);
 });
 
-app.post("/complete/:streamer/:delay", async (req, res) => {
+app.post("/complete/:streamer/:delay/:tie", async (req, res) => {
     const streamerName = req.params.streamer.toLowerCase()
     const auth = authState[streamerName];
     const token = req.headers.authorization;
@@ -392,29 +427,41 @@ app.post("/complete/:streamer/:delay", async (req, res) => {
     }
 
     const streamer = getStreamer(req.params.streamer);
+    const tie = parseBool(req.params.tie);
     const delay = parseFloat(req.params.delay) * 1000;
 
     res.sendStatus(200);
 
     setTimeout(() => {
 
-        let winner = null;
+        let winner = [];
 
         for (const [user, guess] of Object.entries(streamer.guesses)) {
+            const diff = Math.abs(guess - death);
             
-            if (guess === 100) {
-                winner = user;
-                break;
+            if (diff < bestDiff) {
+                bestDiff = diff;
+                winner = [{ user, guess }];
+            }
+            else if (tie && diff === bestDiff){
+                winner.push({ user, guess})
             }
         }
 
-        if (winner) {
-            if (!streamer.points[winner]) streamer.points[winner] = 0;
+        if (winner.length > 0) {
+            for (const { user, guess } of winner){
+                if (!streamer.points[user]) {
+                    streamer.points[user] = 0;
+                }
 
-            streamer.points[winner] += 2;
+                streamer.points[user] += 10;
+            }
+
+            saveData();
+            const winners = winner.map(w => w.user).join(", ");
             saveData();
 
-            client.say(streamerName, `GG!! ${req.params.streamer} beat the level, ${winner} won! Total points: ${streamer.points[winner]}`);
+            client.say(streamerName, `GG!! ${req.params.streamer} beat the level, ${winners} won! Reward: 10 points!`);
         }
         else{
             client.say(streamerName, `GG!! ${req.params.streamer} beat the level, but nobody guessed that...`);
