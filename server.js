@@ -357,7 +357,7 @@ app.post("/stop/:streamer/:message", (req, res) => {
     res.sendStatus(200);
 });
 
-app.post("/death/:streamer/:percent/:range/:delay:/tie", async (req, res) => {
+app.post("/death/:streamer/:percent/:range/:delay/:tie", async (req, res) => {
     const streamerName = req.params.streamer.toLowerCase()
     const auth = authState[streamerName];
     const token = req.headers.authorization;
