@@ -173,9 +173,22 @@ client.on("message", (channel, tags, message, self) => {
         }
         saveData();
     }
+    if (msg === "-disconnect" && streamerName === user){
+        const streamer = streamerName;
+        const auth = authState[streamer];
+
+        getStreamer(streamer).guesses = {};
+
+        delete authState[streamer];
+        saveAuth();
+
+        console.log(`${streamer} disconnected`);
+        client.say(streamer, `GD Death Prediction Mod disconnected from chat`);
+        await client.part(streamer); 
+    }
     if (msg === "-commands"){
         if (isOnCooldown(user, "commands")) return;
-        client.say(channel, "List of commands: -leaderboard, -points (@user), -clear (@user)");
+        client.say(channel, "List of commands: -leaderboard, -points (@username), -clear (@username), -disconnect");
     }
     
     if (!streamer.acceptingGuesses) return;
@@ -219,19 +232,19 @@ app.get("/status/:streamer", (req, res) => {
         return res.json({ state: "DISCONNECTED" });
     }
 
+    if (auth.clientToken !== req.headers["client"]){
+        if (auth.state === "VERIFIED" || auth.state === "ACTIVE"){
+            return res.json({ state: "ERROR"});
+        }
+        return res.json({ state: auth.state });
+    }
+
     if (auth.state === "PENDING") {
         if (Date.now() - auth.requestedAt > 60000) {
             delete authState[streamer];
             saveAuth();
             return res.json({ state: "DISCONNECTED"});
         }
-    }
-
-    if (auth.clientToken !== req.headers["client"]){
-        if (auth.state === "VERIFIED" || auth.state === "ACTIVE"){
-            return res.json({ state: "ERROR"});
-        }
-        return res.json({ state: auth.state });
     }
 
     console.log("STATUS", streamer, auth);
