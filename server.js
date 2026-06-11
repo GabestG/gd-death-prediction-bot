@@ -184,7 +184,7 @@ client.on("message", (channel, tags, message, self) => {
 
         console.log(`${streamer} disconnected`);
         client.say(streamer, `GD Death Prediction Mod disconnected from chat`);
-        await client.part(streamer); 
+        client.part(streamer); 
     }
     if (msg === "-commands"){
         if (isOnCooldown(user, "commands")) return;
