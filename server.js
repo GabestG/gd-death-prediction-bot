@@ -485,7 +485,7 @@ app.post("/complete/:streamer/:delay/:tie/:mult", async (req, res) => {
         saveData();
 
        setTimeout(() =>{
-            client.say(streamerName, `GG!! ${req.params.streamer} beat the level, ${winners} won! Reward: 10 points!`);
+            client.say(streamerName, `GG!! ${req.params.streamer} beat the level, ${winners} won! Reward: ${reward} points!`);
         }, delay);
     }
     else{
