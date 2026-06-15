@@ -332,16 +332,14 @@ app.post("/session/:streamer", (req, res) => {
     });
 });
 
-app.post("/go/:streamer/:message/:announce", (req, res) => {
+app.post("/go/:streamer/:message", (req, res) => {
     const streamerName = req.params.streamer.toLowerCase()
     const auth = authState[streamerName];
     const token = req.headers.authorization;
-    const announce = req.params.announce;
 
     if (!auth || auth.sessionToken !== token){
         return res.sendStatus(403);
     }
-    console.log(announce);
     
     const streamer = getStreamer(req.params.streamer);
 
@@ -349,21 +347,15 @@ app.post("/go/:streamer/:message/:announce", (req, res) => {
     streamer.guesses = {};
 
     const message = decodeURIComponent(req.params.message);
-    if (announce === "1"){
-        client.say(streamerName, `/announce ${message}`);
-        console.log(`/announce ${message}`);
-    }else{
-        client.say(streamerName, message);
-    }
+    client.say(streamerName, message);
 
     res.sendStatus(200);
 });
 
-app.post("/stop/:streamer/:message/:announce", (req, res) => {
+app.post("/stop/:streamer/:message/", (req, res) => {
     const streamerName = req.params.streamer.toLowerCase()
     const auth = authState[streamerName];
     const token = req.headers.authorization;
-    const announce = req.params.announce;
 
     if (!auth || auth.sessionToken !== token){
         return res.sendStatus(403);
@@ -373,11 +365,7 @@ app.post("/stop/:streamer/:message/:announce", (req, res) => {
 
     streamer.acceptingGuesses = false;
     const message = decodeURIComponent(req.params.message);
-    if (announce === "1"){
-        client.say(streamerName, `/announce ${message}`);
-    }else{
-        client.say(streamerName, message);
-    }
+    client.say(streamerName, message);
     
     res.sendStatus(200);
 });
