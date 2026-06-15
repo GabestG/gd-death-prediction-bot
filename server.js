@@ -385,6 +385,9 @@ app.post("/death/:streamer/:percent/:range/:delay/:tie", async (req, res) => {
     const delay = parseFloat(req.params.delay) * 1000;
     const tie = req.params.tie;
 
+    console.log("TIE:", tie);
+    console.log(streamer.guesses);
+
     res.sendStatus(200);
 
     setTimeout(() => {
@@ -425,10 +428,14 @@ app.post("/death/:streamer/:percent/:range/:delay/:tie", async (req, res) => {
             saveData();
             const winners = winner.map(w => w.user).join(", ");
 
-            client.say(streamerName, `${winners} won! Reward: ${reward} points! (Death: ${death}%)`);
+            setTimeout(() =>{
+                client.say(streamerName, `${winners} won! Reward: ${reward} points! (Death: ${death}%)`);
+            }, delay);
         }
         else{
+            setTimeout(() =>{
             client.say(streamerName, `Nobody won... (Death: ${death}%)`);
+            }, delay);
         }
     }, delay);
 });
