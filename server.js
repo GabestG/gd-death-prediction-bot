@@ -332,10 +332,11 @@ app.post("/session/:streamer", (req, res) => {
     });
 });
 
-app.post("/go/:streamer/:message", (req, res) => {
+app.post("/go/:streamer/:message/:announce", (req, res) => {
     const streamerName = req.params.streamer.toLowerCase()
     const auth = authState[streamerName];
     const token = req.headers.authorization;
+    const announce = req.params.announce;
 
     if (!auth || auth.sessionToken !== token){
         return res.sendStatus(403);
@@ -347,15 +348,20 @@ app.post("/go/:streamer/:message", (req, res) => {
     streamer.guesses = {};
 
     const message = decodeURIComponent(req.params.message);
-    client.say(streamerName, message);
+    if (announce === "1"){
+        client.say(streamerName, `/announce ${message}`);
+    }else{
+        client.say(streamerName, message);
+    }
 
     res.sendStatus(200);
 });
 
-app.post("/stop/:streamer/:message", (req, res) => {
+app.post("/stop/:streamer/:message/:announce", (req, res) => {
     const streamerName = req.params.streamer.toLowerCase()
     const auth = authState[streamerName];
     const token = req.headers.authorization;
+    const announce = req.headers.announce;
 
     if (!auth || auth.sessionToken !== token){
         return res.sendStatus(403);
@@ -365,12 +371,16 @@ app.post("/stop/:streamer/:message", (req, res) => {
 
     streamer.acceptingGuesses = false;
     const message = decodeURIComponent(req.params.message);
-    client.say(streamerName, message);
+    if (announce === "1"){
+        client.say(streamerName, `/announce ${message}`);
+    }else{
+        client.say(streamerName, message);
+    }
     
     res.sendStatus(200);
 });
 
-app.post("/death/:streamer/:percent/:range/:delay/:tie", async (req, res) => {
+app.post("/death/:streamer/:percent/:range/:delay/:tie/:mult", async (req, res) => {
     const streamerName = req.params.streamer.toLowerCase()
     const auth = authState[streamerName];
     const token = req.headers.authorization;
@@ -383,6 +393,7 @@ app.post("/death/:streamer/:percent/:range/:delay/:tie", async (req, res) => {
     const death = parseInt(req.params.percent);
     const range = parseInt(req.params.range);
     const delay = parseFloat(req.params.delay) * 1000;
+    const mult = parseInt(req.params.mult);
     const tie = req.params.tie;
 
     console.log("TIE:", tie);
@@ -414,7 +425,7 @@ app.post("/death/:streamer/:percent/:range/:delay/:tie", async (req, res) => {
                 streamer.points[user] = 0;
             }
 
-            reward = Math.round(guess / 20);
+            reward = Math.round(guess / 100 * mult);
 
             if (reward < 1) {
                 reward = 1;
@@ -437,7 +448,7 @@ app.post("/death/:streamer/:percent/:range/:delay/:tie", async (req, res) => {
     }
 });
 
-app.post("/complete/:streamer/:delay/:tie", async (req, res) => {
+app.post("/complete/:streamer/:delay/:tie/:mult", async (req, res) => {
     const streamerName = req.params.streamer.toLowerCase()
     const auth = authState[streamerName];
     const token = req.headers.authorization;
@@ -448,6 +459,7 @@ app.post("/complete/:streamer/:delay/:tie", async (req, res) => {
 
     const streamer = getStreamer(req.params.streamer);
     const tie = req.params.tie;
+    const mult = parseInt(req.params.mult); 
     const delay = parseFloat(req.params.delay) * 1000;
 
     res.sendStatus(200);
@@ -469,7 +481,13 @@ app.post("/complete/:streamer/:delay/:tie", async (req, res) => {
                 streamer.points[user] = 0;
             }
 
-            streamer.points[user] += 10;
+            reward = Math.round(guess / 100 * mult * 2);
+
+            if (reward < 2) {
+                reward = 2;
+            }
+
+            streamer.points[user] += reward;
         }
 
         saveData();
