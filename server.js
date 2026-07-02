@@ -408,6 +408,7 @@ app.post("/death/:streamer/:percent/:range/:delay/:tie/:mult/:stop", async (req,
 
         if (stop === "1"){
             client.say(streamerName, `Death before prediction ended! No winner selected.`);
+            return;
         }
 
         if (winner.length > 0) {
