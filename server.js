@@ -392,19 +392,18 @@ app.post("/death/:streamer/:percent/:range/:delay/:tie/:mult/:stop", async (req,
     let winner = [];
     let bestDiff = range;
 
-    for (const [user, guess] of Object.entries(streamer.guesses)) {
-        const diff = Math.abs(guess - death);
-            
-        if (diff < bestDiff) {
-            bestDiff = diff;
-            winner = [{ user, guess }];
-        }
-        else if (tie === "1" && diff === bestDiff){
-            winner.push({ user, guess})
-        }
-    }
-
     setTimeout(() =>{
+        for (const [user, guess] of Object.entries(streamer.guesses)) {
+            const diff = Math.abs(guess - death);
+                
+            if (diff < bestDiff) {
+                bestDiff = diff;
+                winner = [{ user, guess }];
+            }
+            else if (tie === "1" && diff === bestDiff){
+                winner.push({ user, guess})
+            }
+        }
 
         if (stop === "1"){
             client.say(streamerName, `Death before prediction ended! No winner selected.`);
@@ -458,16 +457,16 @@ app.post("/complete/:streamer/:delay/:tie/:mult", async (req, res) => {
 
     let winner = [];
 
-    for (const [user, guess] of Object.entries(streamer.guesses)) {
-            
-        if (guess === 100) {
-            winner.push({ user, guess});
-
-            if (tie === "0") break;
-        }
-    }
-
     setTimeout(() =>{
+        for (const [user, guess] of Object.entries(streamer.guesses)) {
+                
+            if (guess === 100) {
+                winner.push({ user, guess});
+
+                if (tie === "0") break;
+            }
+        }
+
         if (winner.length > 0) {
             for (const { user, guess } of winner){
                 if (!streamer.points[user]) {
