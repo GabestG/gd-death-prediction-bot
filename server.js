@@ -1,3 +1,35 @@
+/*
+    This is the server for the Death Prediction Geode mod. 
+
+    The server is hosted on Oracle Cloud and is only used for the mod. 
+
+    The server handles the following systems: 
+    
+    1. Streamer authentication
+        The Geode mod has a permanent clientToken that will be checked at the start of every session. 
+        If it matches the one stored on the server, the server generates a sessionToken for that session,
+        which will be used to secure the requests the mod is gonna send for predictions. 
+        This is done in /session
+
+    2. Twitch connection
+        - authState stores per-streamer connection status
+        - /connect can be called with the button in the mod settings of the Geode mod
+        - The streamer has to verify connection by typing -verify in their Twitch chat
+
+    3. Twitch bot (tmi.js)
+        - Sends messages in the chat
+        - Handles custom commands
+        - Manages joining/leaving channels
+        - Distributes points and keeps track of them on a leaderboard
+    
+    4. Prediction system
+        - Viewers send predictions in Twitch chat and the Twitch bot stores them
+        - Winners are calculated after death and completion 
+        - Guesses reset after every round
+    
+    I hope this isn't too messy or complicated to understand. If you have questions ask me on Discord: @gabest_
+*/
+
 require("dotenv").config();
 
 const express = require("express");
@@ -39,6 +71,7 @@ function loadData() {
 
 function saveData() {
 
+    // cleanData is separating the points from the other data
     const cleanData = {
         streamers: {}
     };
@@ -68,6 +101,7 @@ function getStreamer(streamer) {
     return data.streamers[streamer];
 }
 
+// 10s per user cooldown for chat commands to prevent spam
 function isOnCooldown(user, command) {
     const key = `${user}:${command}`;
     const now = Date.now();
@@ -191,6 +225,9 @@ client.on("message", (channel, tags, message, self) => {
         client.say(channel, "List of commands: -leaderboard, -points (@username), -clear (@username), -disconnect");
     }
     
+    /* This is where the bot reads and stores guesses. 
+    When prediction starts, acceptingGuesses will be set true and the bot checks if the message is a valid guess.
+    */
     if (!streamer.acceptingGuesses) return;
 
     if (streamer.guesses[user] !== undefined) return;
@@ -205,6 +242,7 @@ client.on("message", (channel, tags, message, self) => {
 client.connect();
 
 client.on("connected", async ()=> {
+    // This will run for example if the server restarts. All authStates will be checked and the bot will join the streamers. 
     for (const [streamer, auth] of Object.entries(authState)){
         if (auth.state === "VERIFIED" || auth.state === "ACTIVE"){
             try {
@@ -225,6 +263,7 @@ app.get("/ping", (req, res) =>{
 });
 
 app.get("/status/:streamer", (req, res) => {
+    // The Geode mod needs to check the status of the streamer. 
     const streamer = req.params.streamer.toLowerCase();
     const auth = authState[streamer];
 
@@ -232,6 +271,7 @@ app.get("/status/:streamer", (req, res) => {
         return res.json({ state: "DISCONNECTED" });
     }
 
+    // if the clientToken is wrong and the state is not VERIFIED or ACTIVE, then it is a new streamer
     if (auth.clientToken !== req.headers["client"]){
         if (auth.state === "VERIFIED" || auth.state === "ACTIVE"){
             return res.json({ state: "ERROR"});
@@ -239,6 +279,7 @@ app.get("/status/:streamer", (req, res) => {
         return res.json({ state: auth.state });
     }
 
+    // delete old pending states
     if (auth.state === "PENDING") {
         if (Date.now() - auth.requestedAt > 60000) {
             delete authState[streamer];
@@ -252,6 +293,7 @@ app.get("/status/:streamer", (req, res) => {
 });
 
 app.post("/connect/:streamer", async (req, res) =>{
+    // This will run after clicking the Connect button in the mod settings
     const streamer = req.params.streamer.toLowerCase();
     const auth = authState[streamer];
 
@@ -274,6 +316,7 @@ app.post("/connect/:streamer", async (req, res) =>{
 });
 
 app.post("/cancel/:streamer", async (req, res) => {
+    // This will run if you exit the mod settings
     const streamer = req.params.streamer.toLowerCase();
     const auth = authState[streamer];
 
@@ -288,6 +331,7 @@ app.post("/cancel/:streamer", async (req, res) => {
 });
 
 app.post("/disconnect/:streamer", async (req, res) =>{
+    // This will run after clicking the disconnect button in the mod settings
     const token = req.headers.authorization;
     const streamer = req.params.streamer.toLowerCase();
     const auth = authState[streamer];
@@ -298,6 +342,7 @@ app.post("/disconnect/:streamer", async (req, res) =>{
 
     getStreamer(streamer).guesses = {};
 
+    // AuthState will be deleted, but points are saved and will stay after reconnecting
     delete authState[streamer];
     saveAuth();
 
@@ -309,6 +354,7 @@ app.post("/disconnect/:streamer", async (req, res) =>{
 });
 
 app.post("/session/:streamer", (req, res) => {
+    // This generates the sessionToken and sets state to ACTIVE
     const streamer = req.params.streamer.toLowerCase();
 
     const auth = authState[streamer];
@@ -333,6 +379,7 @@ app.post("/session/:streamer", (req, res) => {
 });
 
 app.post("/go/:streamer/:message", (req, res) => {
+    // The go event. Starts accepting guesses and sends the go message. 
     const streamerName = req.params.streamer.toLowerCase()
     const auth = authState[streamerName];
     const token = req.headers.authorization;
@@ -343,8 +390,8 @@ app.post("/go/:streamer/:message", (req, res) => {
     
     const streamer = getStreamer(req.params.streamer);
 
-    streamer.acceptingGuesses = true;
     streamer.guesses = {};
+    streamer.acceptingGuesses = true;
 
     const message = decodeURIComponent(req.params.message);
     client.say(streamerName, message);
@@ -353,6 +400,7 @@ app.post("/go/:streamer/:message", (req, res) => {
 });
 
 app.post("/stop/:streamer/:message/", (req, res) => {
+    // The stop event. Stops accepting guesses and sends the stop message. 
     const streamerName = req.params.streamer.toLowerCase()
     const auth = authState[streamerName];
     const token = req.headers.authorization;
@@ -392,7 +440,20 @@ app.post("/death/:streamer/:percent/:range/:delay/:tie/:mult/:stop", async (req,
     let winner = [];
     let bestDiff = range;
 
+    /* 
+        The winner calculation system:
+        - Closest to death within range wins
+        - If tie enabled, multiple users with same closest difference from death win 
+        - If stop enabled, no winners are calculated. 
+        It means that the death happened before the prediction ended and the setting was turned on.
+    */
+
     setTimeout(() =>{
+        if (stop === "1"){
+            client.say(streamerName, `Death before prediction ended! No winner selected.`);
+            return;
+        }
+    
         for (const [user, guess] of Object.entries(streamer.guesses)) {
             const diff = Math.abs(guess - death);
                 
@@ -405,11 +466,6 @@ app.post("/death/:streamer/:percent/:range/:delay/:tie/:mult/:stop", async (req,
             }
         }
 
-        if (stop === "1"){
-            client.say(streamerName, `Death before prediction ended! No winner selected.`);
-            return;
-        }
-
         if (winner.length > 0) {
 
             let reward = 0;
@@ -419,6 +475,7 @@ app.post("/death/:streamer/:percent/:range/:delay/:tie/:mult/:stop", async (req,
                     streamer.points[user] = 0;
                 }
 
+                // points formula
                 reward = Math.round(guess / 100 * mult);
 
                 if (reward < 1) {
@@ -473,6 +530,7 @@ app.post("/complete/:streamer/:delay/:tie/:mult", async (req, res) => {
                     streamer.points[user] = 0;
                 }
 
+                // more points for completion
                 reward = Math.round(guess / 100 * mult * 2);
 
                 if (reward < 2) {
