@@ -1,8 +1,8 @@
 const express = require("express");
 const router = express.Router();
 
-router.get('/authenticate', () =>{
-    return console.log("Twitch authentication route reached");
+router.get('/authenticate', (req, res) =>{
+    res.send("Twitch authentication route reached");
 });
 
 module.exports = router;
