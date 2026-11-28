@@ -6,7 +6,7 @@ const tmi = require("tmi.js");
 const app = express();
 const fs = require("fs");
 const twitchAuth = require("./twitch/auth.js");
-app.use(twitchAuth);
+app.use("/twitch", twitchAuth);
 app.use(express.json());
 
 let data = loadData();
