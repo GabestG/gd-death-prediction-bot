@@ -2,12 +2,19 @@ const express = require("express");
 const router = express.Router();
 const crypto = require('crypto');
 
-let authTokens = new Map();
+let authStates = new Map();
 
 router.get('/login', (req, res) =>{
-    let authToken = crypto.randomBytes(32).toString("hex")
-    authTokens.set(authToken, authToken);
-    res.send(authToken);
+    let authState = crypto.randomBytes(32).toString("hex")
+    authStates.set(authState, authState);
+    
+    const twitchAuthUrl = new URL("https://id.twitch.tv/oauth2/authorize");
+    twitchAuthUrl.searchParams.set("client_id", process.env.TWITCH_CLIENT_ID);
+    twitchAuthUrl.searchParams.set("redirect_uri", process.env.TWITCH_REDIRECT_URI);
+    twitchAuthUrl.searchParams.set("response_type", "code");
+    twitchAuthUrl.searchParams.set("scope", "user:read:chat user:write:chat");
+    twitchAuthUrl.searchParams.set("state", authState);
+    res.redirect(twitchAuthUrl.toString());
 });
 
 module.exports = router;
