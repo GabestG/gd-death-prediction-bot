@@ -20,4 +20,8 @@ router.get('/login', (req, res) =>{
     res.redirect(twitchAuthUrl.toString());
 });
 
+router.get('/authenticate', (req, res) =>{
+    res.send("Twitch callback reached!");
+})
+
 module.exports = router;
