@@ -1,40 +1,8 @@
-/*
-    This is the server for the Death Prediction Geode mod. 
-
-    The server is hosted on Oracle Cloud and is only used for the mod. 
-
-    The server handles the following systems: 
-    
-    1. Streamer authentication
-        The Geode mod has a permanent clientToken that will be checked at the start of every session. 
-        If it matches the one stored on the server, the server generates a sessionToken for that session,
-        which will be used to secure the requests the mod is gonna send for predictions. 
-        This is done in /session
-
-    2. Twitch connection
-        - authState stores per-streamer connection status
-        - /connect can be called with the button in the mod settings of the Geode mod
-        - The streamer has to verify connection by typing -verify in their Twitch chat
-
-    3. Twitch bot (tmi.js)
-        - Sends messages in the chat
-        - Handles custom commands
-        - Manages joining/leaving channels
-        - Distributes points and keeps track of them on a leaderboard
-    
-    4. Prediction system
-        - Viewers send predictions in Twitch chat and the Twitch bot stores them
-        - Winners are calculated after death and completion 
-        - Guesses reset after every round
-    
-    I hope this isn't too messy or complicated to understand. If you have questions ask me on Discord: @gabest_
-*/
-
 require("dotenv").config();
 
+const crypto = require('crypto');
 const express = require("express");
 const tmi = require("tmi.js");
-
 const app = express();
 const fs = require("fs");
 app.use(express.json());
@@ -136,13 +104,14 @@ client.on("message", (channel, tags, message, self) => {
     const streamerName = channel.replace("#", "").toLowerCase();
     const msg = message.toLowerCase();
 
+    // commands 
     if (msg === "-verify") {
 
         const auth = authState[user];
         console.log("VERIFY ATTEMPT", user, auth);
 
         if (!auth || auth.state !== "PENDING" || streamerName !== user){
-            console.log("No auth request or wrong state for", user, "STATE:", auth.state);
+            console.log("No auth request or wrong state for", user, "STATE:", auth?.state);
             return;
         }
 
@@ -540,7 +509,6 @@ app.post("/complete/:streamer/:delay/:tie/:mult", async (req, res) => {
                 streamer.points[user] += reward;
             }
 
-            saveData();
             const winners = winner.map(w => w.user).join(", ");
             saveData();
 
@@ -553,9 +521,9 @@ app.post("/complete/:streamer/:delay/:tie/:mult", async (req, res) => {
 });
 
 function generateToken() {
-    return Math.random().toString(36).substring(2) + Date.now().toString(36);
+    return crypto.randomBytes(32).toString("hex");
 }
 
-app.listen(3000, "0.0.0.0", () => {
+app.listen(3000, "127.0.0.1", () => {
     console.log("Server running on port 3000");
 });
