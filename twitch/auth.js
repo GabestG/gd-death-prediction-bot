@@ -21,7 +21,15 @@ router.get('/login', (req, res) =>{
 });
 
 router.get('/authenticate', (req, res) =>{
-    res.send("Twitch callback reached!");
+    const code = req.query.code;
+    const state = req.query.state;
+
+    if (!authStates.has(state) || code == null){
+        return res.send("HTTP 400");
+    }
+
+    authStates.delete(state);
+    res.send("State verified and authorization code received");
 })
 
 module.exports = router;
