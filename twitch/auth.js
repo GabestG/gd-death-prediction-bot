@@ -24,8 +24,11 @@ router.get('/authenticate', (req, res) =>{
     const code = req.query.code;
     const state = req.query.state;
 
-    if (!authStates.has(state) || code == null){
-        return res.send("HTTP 400");
+    if (!authStates.has(state)){
+        return res.status(400).send("invalid OAuth state");
+    }
+    if (code == null){
+        return res.status(400).send("missing code");
     }
 
     authStates.delete(state);
