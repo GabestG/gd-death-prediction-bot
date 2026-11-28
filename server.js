@@ -5,7 +5,7 @@ const express = require("express");
 const tmi = require("tmi.js");
 const app = express();
 const fs = require("fs");
-const twitchAuth = require("auth.js");
+const twitchAuth = require("./twitch/auth.js");
 app.use(twitchAuth);
 app.use(express.json());
 
