@@ -7,6 +7,9 @@ let authStates = new Map();
 router.get('/login', (req, res) =>{
     let authState = crypto.randomBytes(32).toString("hex")
     authStates.set(authState, authState);
+
+    console.log("Client ID loaded:", !!process.env.TWITCH_CLIENT_ID);
+    console.log("Redirect URI loaded:", !!process.env.TWITCH_REDIRECT_URI);
     
     const twitchAuthUrl = new URL("https://id.twitch.tv/oauth2/authorize");
     twitchAuthUrl.searchParams.set("client_id", process.env.TWITCH_CLIENT_ID);
