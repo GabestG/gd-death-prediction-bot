@@ -1,6 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const crypto = require('crypto');
+const db = require("../database/deathPrediction.js");
 
 let authStates = new Map();
 
@@ -44,7 +45,6 @@ router.get('/authenticate', async (req, res) =>{
     if (tokenData == null){
         return res.status(502).send("Response failed");
     }
-
     const validTokenData = await validateToken(tokenData.access_token);
     if (validTokenData == null){
         return res.status(502).send("Token validation failed");
@@ -52,8 +52,8 @@ router.get('/authenticate', async (req, res) =>{
     if (!validTokenData.scopes.includes("user:read:chat") || !validTokenData.scopes.includes("user:write:chat")) {
         return res.status(403).send("Required permissions were not granted");
     }
-    console.log("expires in: ", validTokenData.expires_in);
-    console.log("scope: ", validTokenData.scopes);
+    
+    let streamerID = SaveStreamer(validTokenData.user_id, validTokenData.login, tokenData.access_token, tokenData.refresh_token);
     return res.send("Twitch authorization successful!");
 });
 
@@ -90,6 +90,28 @@ async function reqToken(tokenParams){
         console.error("Twitch token request failed:", error.message);
         return null;
     }
+}
+
+function SaveStreamer(twitch_user_id, login, access_token, refresh_token){
+
+    let streamer = db.prepare(`
+        SELECT id FROM streamers WHERE twitch_user_id = ?;        
+    `).get(twitch_user_id);
+
+    if (streamer){
+        streamer = streamer.id;
+        db.prepare(`
+            UPDATE streamers SET login = ?, access_token = ?, refresh_token = ? WHERE id = ?;                    
+        `).run(login, access_token, refresh_token, streamer);
+    } else{
+        const newStreamer = db.prepare(`
+            INSERT INTO streamers (twitch_user_id, login, access_token, refresh_token)
+            VALUES (?, ?, ?, ?);
+        `).run(twitch_user_id, login, access_token, refresh_token);
+        streamer = newStreamer.lastInsertRowid;
+    }
+
+    return streamer;
 }
 
 module.exports = router;

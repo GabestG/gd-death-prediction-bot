@@ -1,3 +1,5 @@
 .env
 auth.json
 points.json
+node_modules/
+*.db

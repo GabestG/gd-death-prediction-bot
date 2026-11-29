@@ -5,6 +5,7 @@ const express = require("express");
 const tmi = require("tmi.js");
 const app = express();
 const fs = require("fs");
+const db = require("./database/deathPrediction.js");
 const twitchAuth = require("./twitch/auth.js");
 app.use("/twitch", twitchAuth);
 app.use(express.json());
