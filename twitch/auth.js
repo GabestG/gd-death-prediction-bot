@@ -122,6 +122,35 @@ function saveStreamer(twitch_user_id, login, access_token, refresh_token){
     return streamer;
 }
 
+async function tokenRefresh(twitchData){
+    const tokenParams = new URLSearchParams();
+    tokenParams.set("client_id", process.env.TWITCH_CLIENT_ID);
+    tokenParams.set("client_secret", process.env.TWITCH_CLIENT_SECRET);
+    tokenParams.set("grant_type", "refresh_token");
+    tokenParams.set("refresh_token", twitchData.refresh_token);
+
+    const refreshedData = await reqToken(tokenParams);
+    if (tokenData == null){
+        console.log("Response failed");
+        return null;
+    }
+    const validTokenData = await validateToken(tokenData.access_token);
+    if (validTokenData == null){
+        console.log("Validation failed");
+        return null;
+    }
+    if (validTokenData == 401){
+        console.log("Access token not valid");
+        return 401;
+    }    
+    if (!validTokenData.scopes.includes("user:read:chat") || !validTokenData.scopes.includes("user:write:chat")) {
+        console.log("Required permissions were not granted");
+        return null;
+    }
+    saveStreamer(validTokenData.user_id, validTokenData.login, tokenData.access_token, tokenData.refresh_token);
+    return validTokenData;
+}
+
 async function tokenValidationCheck(){
     if(isValidating){
         return false;
@@ -129,30 +158,26 @@ async function tokenValidationCheck(){
     isValidating = true;
     try{
         const connectedStreamers = db.prepare(`
-            SELECT id, twitch_user_id, access_token 
+            SELECT id, twitch_user_id, access_token, refresh_token 
             FROM streamers
             WHERE access_token IS NOT NULL;
         `).all();
 
         for (const twitchData of connectedStreamers) {
-            const validatedToken = await validateToken(twitchData.access_token);
+            var validatedToken = await validateToken(twitchData.access_token);
 
             if(validatedToken == 401){
-                console.log("Token not valid", twitchData.twitch_user_id);
-                db.prepare(`
-                    UPDATE streamers
-                    SET access_token = NULL
-                    WHERE twitch_user_id = ?;
-                `).run(twitchData.twitch_user_id);
-                continue;
-            }
-            if(validatedToken == null){
-                console.log("Validation request error", twitchData.twitch_user_id);
-                continue;
-            }
-            if (!validatedToken.scopes.includes("user:read:chat") || !validatedToken.scopes.includes("user:write:chat")) {
-                console.log("Required permissions were not granted", twitchData.twitch_user_id);
-                continue;
+
+                validatedToken = await tokenRefresh(twitchData);
+                if (validatedToken == 401){
+                    console.log("Access token not granted");
+                    db.prepare(`
+                        UPDATE streamers
+                        SET access_token = NULL
+                        WHERE twitch_user_id = ?;
+                    `).run(twitchData.twitch_user_id);
+                    continue;
+                }
             }
         }
     }
