@@ -43,12 +43,12 @@ router.get("/authenticate", async (req, res) =>{
     tokenParams.set("redirect_uri", process.env.TWITCH_REDIRECT_URI);
 
     const tokenData = await reqToken(tokenParams);
-    if (tokenData == null){
+    if (tokenData == null || tokenData == 400 || tokenData == 401){
         return res.status(502).send("Response failed");
     }
     const validTokenData = await validateToken(tokenData.access_token);
     if (validTokenData == null || validTokenData == 401){
-        return res.status(502).send("Token validation failed");
+        return res.status(502).send("Response failed");
     }    
     if (!validTokenData.scopes.includes("user:read:chat") || !validTokenData.scopes.includes("user:write:chat")) {
         return res.status(403).send("Required permissions were not granted");
@@ -85,6 +85,9 @@ async function reqToken(tokenParams){
             headers: {"Content-Type" : "application/x-www-form-urlencoded"},
             body: tokenParams
         });
+        if(response.status === 401 || response.status === 400){
+            return response.status;
+        }
         if(!response.ok){
             return null;
         }
@@ -134,21 +137,32 @@ async function tokenRefresh(twitchData){
         console.log("Response failed");
         return null;
     }
+    if (refreshedData == 400){
+        console.log("Bad request");
+        return 400;
+    }
+    if (refreshedData == 401){
+        console.log("Refresh token no longer valid");
+        return 401;
+    }
     const validTokenData = await validateToken(refreshedData.access_token);
     if (validTokenData == null){
-        console.log("Validation failed");
+        console.log("Response failed");
         return null;
     }
     if (validTokenData == 401){
-        console.log("Access token not valid");
+        console.log("Invalid access token");
         return 401;
     }    
     if (!validTokenData.scopes.includes("user:read:chat") || !validTokenData.scopes.includes("user:write:chat")) {
         console.log("Required permissions were not granted");
         return null;
     }
-    saveStreamer(validTokenData.user_id, validTokenData.login, refreshedData.access_token, refreshedData.refresh_token);
-    return validTokenData;
+    if (validTokenData.user_id == twitchData.twitch_user_id){
+        saveStreamer(validTokenData.user_id, validTokenData.login, refreshedData.access_token, refreshedData.refresh_token);
+        return validTokenData;
+    }
+    return 400;
 }
 
 async function tokenValidationCheck(){
@@ -167,20 +181,18 @@ async function tokenValidationCheck(){
             var validatedToken = await validateToken(twitchData.access_token);
 
             if(validatedToken == 401){
-
                 validatedToken = await tokenRefresh(twitchData);
-                if (validatedToken == 401){
-                    console.log("Access token not granted");
+                if (validatedToken == 400 || validatedToken == 401){
                     db.prepare(`
                         UPDATE streamers
-                        SET access_token = NULL
+                        SET access_token = NULL, refresh_token = NULL
                         WHERE twitch_user_id = ?;
                     `).run(twitchData.twitch_user_id);
                     continue;
                 }
             }
             if (validatedToken == null){
-                console.log("Failed to validate token");
+                console.log("Response failed");
                 continue;
             }
             if (!validatedToken.scopes.includes("user:read:chat") || !validatedToken.scopes.includes("user:write:chat")) {

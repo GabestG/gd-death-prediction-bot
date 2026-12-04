@@ -1,21 +1,32 @@
 const express = require("express");
-const router = express.Router();
-const crypto = require("crypto");
 const db = require("../database/deathPrediction.js");
-const twitchAuth = require("./twitch/auth.js");
 
-async function sendMessage(access_token, client_id, streamer_id, message){
-    const response = await fetch("https://api.twitch.tv/helix/chat/messages", {
-        method: "POST",
-        headers: { 
-            "Authorization" : `Bearer ${access_token}`,
-            "Client_Id" : client_id,
-            "Content-Type" : "application/json",
-        },
-        body: JSON.stringify({
-            "broadcaster_id" : streamer_id, 
-            "sender_id" : streamer_id, 
-            "message" : message,
-        }),
-    });
+async function sendMessage(streamer_id, message){
+
+    let accessToken = db.prepare(`
+        SELECT access_token 
+        FROM streamers 
+        WHERE twitch_user_id = ?;        
+    `).get(streamer_id);
+    if (accessToken && accessToken.access_token){
+        accessToken = accessToken.access_token;
+
+        const response = await fetch("https://api.twitch.tv/helix/chat/messages", {
+            method: "POST",
+            headers: { 
+                "Authorization" : `Bearer ${accessToken}`,
+                "Client_Id" : process.env.TWITCH_CLIENT_ID,
+                "Content-Type" : "application/json",
+            },
+            body: JSON.stringify({
+                "broadcaster_id" : streamer_id, 
+                "sender_id" : streamer_id, 
+                "message" : message,
+            }),
+        });
+
+        if(!response.ok){
+            console.log("Message not sent because of an error or something, too bad");
+        }
+    }
 }
