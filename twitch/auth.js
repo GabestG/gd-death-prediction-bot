@@ -1,11 +1,12 @@
 const express = require("express");
 const router = express.Router();
-const crypto = require('crypto');
+const crypto = require("crypto");
 const db = require("../database/deathPrediction.js");
 
 let authStates = new Map();
+let isValidating = false;
 
-router.get('/login', (req, res) =>{
+router.get("/login", (req, res) =>{
     let authState = crypto.randomBytes(32).toString("hex")
     authStates.set(authState, authState);
     
@@ -18,7 +19,7 @@ router.get('/login', (req, res) =>{
     res.redirect(twitchAuthUrl.toString());
 });
 
-router.get('/authenticate', async (req, res) =>{
+router.get("/authenticate", async (req, res) =>{
     const code = req.query.code;
     const state = req.query.state;
     const error = req.query.error;
@@ -46,14 +47,14 @@ router.get('/authenticate', async (req, res) =>{
         return res.status(502).send("Response failed");
     }
     const validTokenData = await validateToken(tokenData.access_token);
-    if (validTokenData == null){
+    if (validTokenData == null || validTokenData == 401){
         return res.status(502).send("Token validation failed");
     }    
     if (!validTokenData.scopes.includes("user:read:chat") || !validTokenData.scopes.includes("user:write:chat")) {
         return res.status(403).send("Required permissions were not granted");
     }
     
-    let streamerID = SaveStreamer(validTokenData.user_id, validTokenData.login, tokenData.access_token, tokenData.refresh_token);
+    saveStreamer(validTokenData.user_id, validTokenData.login, tokenData.access_token, tokenData.refresh_token);
     return res.send("Twitch authorization successful!");
 });
 
@@ -63,6 +64,9 @@ async function validateToken(accessToken){
             method: "GET",
             headers: {"Authorization" : `OAuth ${accessToken}`}
         });
+        if(response.status === 401){
+            return response.status;
+        }
         if(!response.ok){
             return null;
         }
@@ -92,16 +96,20 @@ async function reqToken(tokenParams){
     }
 }
 
-function SaveStreamer(twitch_user_id, login, access_token, refresh_token){
+function saveStreamer(twitch_user_id, login, access_token, refresh_token){
 
     let streamer = db.prepare(`
-        SELECT id FROM streamers WHERE twitch_user_id = ?;        
+        SELECT id 
+        FROM streamers 
+        WHERE twitch_user_id = ?;        
     `).get(twitch_user_id);
 
     if (streamer){
         streamer = streamer.id;
         db.prepare(`
-            UPDATE streamers SET login = ?, access_token = ?, refresh_token = ? WHERE id = ?;                    
+            UPDATE streamers 
+            SET login = ?, access_token = ?, refresh_token = ? 
+            WHERE id = ?;                    
         `).run(login, access_token, refresh_token, streamer);
     } else{
         const newStreamer = db.prepare(`
@@ -114,4 +122,48 @@ function SaveStreamer(twitch_user_id, login, access_token, refresh_token){
     return streamer;
 }
 
-module.exports = router;
+async function tokenValidationCheck(){
+    if(isValidating){
+        return false;
+    }
+    isValidating = true;
+    try{
+        const connectedStreamers = db.prepare(`
+            SELECT id, twitch_user_id, access_token 
+            FROM streamers
+            WHERE access_token IS NOT NULL;
+        `).all();
+
+        for (const twitchData of connectedStreamers) {
+            const validatedToken = await validateToken(twitchData.access_token);
+
+            if(validatedToken == 401){
+                console.log("Token not valid", twitchData.twitch_user_id);
+                db.prepare(`
+                    UPDATE streamers
+                    SET access_token = NULL
+                    WHERE twitch_user_id = ?;
+                `).run(twitchData.twitch_user_id);
+                continue;
+            }
+            if(validatedToken == null){
+                console.log("Validation request error", twitchData.twitch_user_id);
+                continue;
+            }
+            if (!validatedToken.scopes.includes("user:read:chat") || !validatedToken.scopes.includes("user:write:chat")) {
+                console.log("Required permissions were not granted", twitchData.twitch_user_id);
+                continue;
+            }
+        }
+    }
+    finally{
+        isValidating = false;
+        console.log("Token validation finished");
+    }
+    return true;
+}
+
+module.exports = {
+    router,
+    tokenValidationCheck
+};

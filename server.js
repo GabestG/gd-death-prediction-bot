@@ -7,7 +7,7 @@ const app = express();
 const fs = require("fs");
 const db = require("./database/deathPrediction.js");
 const twitchAuth = require("./twitch/auth.js");
-app.use("/twitch", twitchAuth);
+app.use("/twitch", twitchAuth.router);
 app.use(express.json());
 
 let data = loadData();
@@ -227,8 +227,6 @@ client.on("connected", async ()=> {
         }
     }
 });
-
-app.use(express.json());
 
 app.get("/ping", (req, res) =>{
     res.json({ ok: true});
@@ -527,6 +525,11 @@ function generateToken() {
     return crypto.randomBytes(32).toString("hex");
 }
 
-app.listen(3000, "127.0.0.1", () => {
+app.listen(3000, "127.0.0.1", async () => {
     console.log("Server running on port 3000");
+
+    const result = await twitchAuth.tokenValidationCheck(); 
+    if (result == true){
+        setInterval(twitchAuth.tokenValidationCheck, 60 * 60 * 1000);
+    }
 });
