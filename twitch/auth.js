@@ -130,11 +130,11 @@ async function tokenRefresh(twitchData){
     tokenParams.set("refresh_token", twitchData.refresh_token);
 
     const refreshedData = await reqToken(tokenParams);
-    if (tokenData == null){
+    if (refreshedData == null){
         console.log("Response failed");
         return null;
     }
-    const validTokenData = await validateToken(tokenData.access_token);
+    const validTokenData = await validateToken(refreshedData.access_token);
     if (validTokenData == null){
         console.log("Validation failed");
         return null;
@@ -147,7 +147,7 @@ async function tokenRefresh(twitchData){
         console.log("Required permissions were not granted");
         return null;
     }
-    saveStreamer(validTokenData.user_id, validTokenData.login, tokenData.access_token, tokenData.refresh_token);
+    saveStreamer(validTokenData.user_id, validTokenData.login, refreshedData.access_token, refreshedData.refresh_token);
     return validTokenData;
 }
 
@@ -178,6 +178,14 @@ async function tokenValidationCheck(){
                     `).run(twitchData.twitch_user_id);
                     continue;
                 }
+            }
+            if (validatedToken == null){
+                console.log("Failed to validate token");
+                continue;
+            }
+            if (!validatedToken.scopes.includes("user:read:chat") || !validatedToken.scopes.includes("user:write:chat")) {
+                console.log("Required permissions were not granted");
+                continue;
             }
         }
     }
