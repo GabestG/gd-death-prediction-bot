@@ -7,12 +7,22 @@ const app = express();
 const fs = require("fs");
 const db = require("./database/deathPrediction.js");
 const twitchAuth = require("./twitch/auth.js");
+const chatEvents = require("./twitch/chatEvents.js");
 app.use("/twitch", twitchAuth.router);
 app.use(express.json());
 
 let data = loadData();
 let authState = loadAuth();
 const cooldowns = new Map();
+
+app.post("/startup", async (req, res) =>{
+    const streamerID = req.body;
+    const response = await chatEvents.sendMessage(streamerID.streamer_id, "Death prediction 2.0 is here!");
+    
+    if(response){
+        res.sendStatus(200);
+    }
+});
 
 function loadAuth() {
     try {

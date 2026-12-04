@@ -11,22 +11,34 @@ async function sendMessage(streamer_id, message){
     if (accessToken && accessToken.access_token){
         accessToken = accessToken.access_token;
 
-        const response = await fetch("https://api.twitch.tv/helix/chat/messages", {
-            method: "POST",
-            headers: { 
-                "Authorization" : `Bearer ${accessToken}`,
-                "Client_Id" : process.env.TWITCH_CLIENT_ID,
-                "Content-Type" : "application/json",
-            },
-            body: JSON.stringify({
-                "broadcaster_id" : streamer_id, 
-                "sender_id" : streamer_id, 
-                "message" : message,
-            }),
-        });
+        try {
+            const response = await fetch("https://api.twitch.tv/helix/chat/messages", {
+                method: "POST",
+                headers: { 
+                    "Authorization" : `Bearer ${accessToken}`,
+                    "Client_Id" : process.env.TWITCH_CLIENT_ID,
+                    "Content-Type" : "application/json",
+                },
+                body: JSON.stringify({
+                    "broadcaster_id" : streamer_id, 
+                    "sender_id" : streamer_id, 
+                    "message" : message,
+                }),
+            });
 
-        if(!response.ok){
-            console.log("Message not sent because of an error or something, too bad");
+            if(!response.ok){
+                console.log("Message not sent because of an error or something, too bad");
+                return false;
+            }   
+        } catch (error) {
+            console.error(error.message);
+            return false;
         }
+        return true;
     }
+    return false;
 }
+
+module.exports = {
+    sendMessage
+};

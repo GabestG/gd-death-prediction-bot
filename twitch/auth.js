@@ -2,6 +2,7 @@ const express = require("express");
 const router = express.Router();
 const crypto = require("crypto");
 const db = require("../database/deathPrediction.js");
+const chatEvents = require("chatEvents.js");
 
 let authStates = new Map();
 let isValidating = false;
@@ -55,7 +56,11 @@ router.get("/authenticate", async (req, res) =>{
     }
     
     saveStreamer(validTokenData.user_id, validTokenData.login, tokenData.access_token, tokenData.refresh_token);
-    return res.send("Twitch authorization successful!");
+    const response = await chatEvents.sendMessage(validTokenData.user_id, "Death prediction 2.0 is here!");
+    
+    if(response){
+        res.sendStatus(200);
+    }
 });
 
 async function validateToken(accessToken){
