@@ -27,7 +27,8 @@ async function sendMessage(streamer_id, message){
             });
 
             if(!response.ok){
-                console.log("Message not sent because of an error or something, too bad");
+                const errorBody = await response.text();
+                console.error("Twitch chat error:", response.status, errorBody);
                 return false;
             }   
         } catch (error) {
