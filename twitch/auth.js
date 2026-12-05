@@ -51,7 +51,8 @@ router.get("/authenticate", async (req, res) =>{
     if (validTokenData == null || validTokenData == 401){
         return res.status(502).send("Response failed");
     }    
-    if (!validTokenData.scopes.includes("user:read:chat") || !validTokenData.scopes.includes("user:write:chat")) {
+    if (!validTokenData.scopes.includes("user:read:chat") || !validTokenData.scopes.includes("user:write:chat") 
+        || !validTokenData.scopes.includes("moderator:manage:announcements")) {
         return res.status(403).send("Required permissions were not granted");
     }
     
@@ -161,7 +162,8 @@ async function tokenRefresh(twitchData){
         console.log("Invalid access token");
         return 401;
     }    
-    if (!validTokenData.scopes.includes("user:read:chat") || !validTokenData.scopes.includes("user:write:chat")) {
+    if (!validTokenData.scopes.includes("user:read:chat") || !validTokenData.scopes.includes("user:write:chat") 
+        || !validTokenData.scopes.includes("moderator:manage:announcements")) {
         console.log("Required permissions were not granted");
         return null;
     }
@@ -202,7 +204,8 @@ async function tokenValidationCheck(){
                 console.log("Response failed");
                 continue;
             }
-            if (!validatedToken.scopes.includes("user:read:chat") || !validatedToken.scopes.includes("user:write:chat")) {
+            if (!validatedToken.scopes.includes("user:read:chat") || !validatedToken.scopes.includes("user:write:chat") 
+                || !validTokenData.scopes.includes("moderator:manage:announcements")) {
                 console.log("Required permissions were not granted");
                 continue;
             }

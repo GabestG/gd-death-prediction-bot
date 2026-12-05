@@ -51,7 +51,7 @@ async function sendAnnouncement(streamer_id, message, color){
         accessToken = accessToken.access_token;
 
         try {
-            const response = await fetch("https://api.twitch.tv/helix/chat/announcements?broadcaster_id=${streamer_id}&moderator_id=${streamer_id}", {
+            const response = await fetch(`https://api.twitch.tv/helix/chat/announcements?broadcaster_id=${streamer_id}&moderator_id=${streamer_id}`, {
                 method: "POST",
                 headers: { 
                     "Authorization" : `Bearer ${accessToken}`,
