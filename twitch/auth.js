@@ -2,7 +2,7 @@ const express = require("express");
 const router = express.Router();
 const crypto = require("crypto");
 const db = require("../database/deathPrediction.js");
-const chatEvents = require("chatEvents.js");
+const chatEvents = require("./chatEvents.js");
 
 let authStates = new Map();
 let isValidating = false;
