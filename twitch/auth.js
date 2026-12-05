@@ -15,7 +15,7 @@ router.get("/login", (req, res) =>{
     twitchAuthUrl.searchParams.set("client_id", process.env.TWITCH_CLIENT_ID);
     twitchAuthUrl.searchParams.set("redirect_uri", process.env.TWITCH_REDIRECT_URI);
     twitchAuthUrl.searchParams.set("response_type", "code");
-    twitchAuthUrl.searchParams.set("scope", "user:read:chat user:write:chat");
+    twitchAuthUrl.searchParams.set("scope", "user:read:chat user:write:chat moderator:manage:announcements");
     twitchAuthUrl.searchParams.set("state", authState);
     res.redirect(twitchAuthUrl.toString());
 });
@@ -56,7 +56,7 @@ router.get("/authenticate", async (req, res) =>{
     }
     
     saveStreamer(validTokenData.user_id, validTokenData.login, tokenData.access_token, tokenData.refresh_token);
-    const response = await chatEvents.sendMessage(validTokenData.user_id, "Death prediction 2.0 is here!");
+    const response = await chatEvents.sendAnnouncement(validTokenData.user_id, "Death prediction connected");
     
     if(response){
         res.sendStatus(200);
