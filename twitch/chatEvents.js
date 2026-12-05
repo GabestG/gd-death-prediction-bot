@@ -16,7 +16,7 @@ async function sendMessage(streamer_id, message){
                 method: "POST",
                 headers: { 
                     "Authorization" : `Bearer ${accessToken}`,
-                    "Client_Id" : process.env.TWITCH_CLIENT_ID,
+                    "Client-Id" : process.env.TWITCH_CLIENT_ID,
                     "Content-Type" : "application/json",
                 },
                 body: JSON.stringify({

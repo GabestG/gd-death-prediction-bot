@@ -60,6 +60,8 @@ router.get("/authenticate", async (req, res) =>{
     
     if(response){
         res.sendStatus(200);
+    }else{
+        res.sendStatus(502);
     }
 });
 
