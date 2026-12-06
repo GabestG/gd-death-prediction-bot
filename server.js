@@ -1,241 +1,28 @@
 require("dotenv").config();
 
-const crypto = require('crypto');
 const express = require("express");
-const tmi = require("tmi.js");
 const app = express();
-const fs = require("fs");
 const db = require("./database/deathPrediction.js");
 const twitchAuth = require("./twitch/auth.js");
 const chatEvents = require("./twitch/chatEvents.js");
-app.use("/twitch", twitchAuth.router);
+const chatReader = require("./twitch/chatReader.js");
 app.use(express.json());
-
-let data = loadData();
-let authState = loadAuth();
-const cooldowns = new Map();
+app.use("/twitch", twitchAuth.router);
 
 app.post("/startup", async (req, res) =>{
-    const streamerID = req.body;
-    const response = await chatEvents.sendMessage(streamerID.streamer_id, "Death prediction 2.0 is here!");
+    const sessionID = req.body.sessionID;
+    if (sessionID == null) return res.sendStatus(401);
+
+    const sessionHash = twitchAuth.hashSessionID(sessionID);
+    const response = await chatEvents.sendMessage(sessionHash, "Death prediction 2.0 is here!");
     
     if(response){
-        res.sendStatus(200);
-    }
-});
-
-function loadAuth() {
-    try {
-        return JSON.parse(fs.readFileSync("auth.json", "utf8"));
-    } catch {
-        return {};
-    }
-}
-
-function saveAuth() {
-    fs.writeFileSync("auth.json.tmp", JSON.stringify(authState, null, 2));
-    fs.renameSync("auth.json.tmp", "auth.json");
-}
-
-function loadData() {
-    try {
-        return JSON.parse(fs.readFileSync("points.json", "utf8"));
-    } catch (err) {
-        console.error("Failed to load points.json", err);
-
-        if (fs.existsSync("points.json")){
-            process.exit(1);
-        }
-        return { streamers: {} };
-    }
-}
-
-function saveData() {
-
-    // cleanData is separating the points from the other data
-    const cleanData = {
-        streamers: {}
-    };
-
-    for (const [name, streamer] of Object.entries(data.streamers)) {
-
-        cleanData.streamers[name] = {
-            points: streamer.points || {}
-        };
-    }
-
-    fs.writeFileSync("points.json.tmp", JSON.stringify(cleanData, null, 2));
-    fs.renameSync("points.json.tmp", "points.json");
-}
-
-function getStreamer(streamer) {
-    streamer = streamer.replace("#", "").toLowerCase();
-
-    if (!data.streamers[streamer]) {
-        data.streamers[streamer] = {
-            points: {},
-            guesses: {},
-            acceptingGuesses: false
-        };
-    }
-
-    return data.streamers[streamer];
-}
-
-// 10s per user cooldown for chat commands to prevent spam
-function isOnCooldown(user, command) {
-    const key = `${user}:${command}`;
-    const now = Date.now();
-
-    const lastUsed = cooldowns.get(key);
-
-    if (lastUsed && now - lastUsed < 10000) {
-        return true;
-    }
-
-    cooldowns.set(key, now);
-
-    return false;
-}
-
-const client = new tmi.Client({
-    identity: {
-        username: process.env.TWITCH_USERNAME,
-        password: process.env.TWITCH_OAUTH
-    }
-});
-
-client.on("disconnected", (reason) => {
-    console.log("Disconnected:", reason);
-});
-
-client.on("message", (channel, tags, message, self) => {
-    if (self) return;
-
-    const user = tags.username.toLowerCase();
-    const streamer = getStreamer(channel);
-    const streamerName = channel.replace("#", "").toLowerCase();
-    const msg = message.toLowerCase();
-
-    // commands 
-    if (msg === "-verify") {
-
-        const auth = authState[user];
-        console.log("VERIFY ATTEMPT", user, auth);
-
-        if (!auth || auth.state !== "PENDING" || streamerName !== user){
-            console.log("No auth request or wrong state for", user, "STATE:", auth?.state);
-            return;
-        }
-
-        auth.state = "VERIFIED";
-        auth.clientToken = auth.pendingClientToken
-        delete auth.pendingClientToken;
-        auth.sessionToken = generateToken();
-
-        saveAuth();
-
-        console.log("VERIFIED", user);
-
-        client.say(channel, "GD Death Prediction Bot connected");
-    }
-
-    if (msg === "-points"){
-
-        if (isOnCooldown(user, "points")) return;
-
-        const score = streamer.points[user] || 0;
-        client.say(channel, `@${user} has ${score} points`);
-    }
-    if (msg.startsWith("-points ")) {
-        const target = msg.split(" ")[1].replace("@", "").toLowerCase();
-        const score = streamer.points[target] || 0;
-
-        if (isOnCooldown(user, "points")) return;
-
-        client.say(channel, `${target} has ${score} points`);
-    }
-    if (msg === "-leaderboard") {
-        
-        if (isOnCooldown(user, "leaderboard")) return;
-
-        const top = Object.entries(streamer.points).sort((a, b) => b[1] - a[1]).slice(0, 5);
-
-        if (top.length === 0) {
-            client.say(channel, "No points yet!");
-            return;
-        }
-
-        const text = top.map(([user, pts], i) => `${i + 1}. ${user} (${pts})`).join(" | ");
-
-        client.say(channel, `Top players: ${text}`);
-    }
-    if (msg === "-clear" && streamerName === user) {
-        streamer.points = {};
-        saveData();
-
-        client.say(channel, "All points have been cleared");
-    }
-    if (msg.startsWith("-clear ")) {
-        const target = msg.split(" ")[1].replace("@", "").toLowerCase();
-        if (target === user){
-            if (isOnCooldown(user, "clear")) return;
-            delete streamer.points[target];
-            client.say(channel, `${target} points have been cleared`);
-        }
-        else if (user === streamerName){
-            delete streamer.points[target];
-            client.say(channel, `${target} points have been cleared`)
-        }
-        saveData();
-    }
-    if (msg === "-disconnect" && streamerName === user){
-        const streamer = streamerName;
-        const auth = authState[streamer];
-
-        getStreamer(streamer).guesses = {};
-
-        delete authState[streamer];
-        saveAuth();
-
-        console.log(`${streamer} disconnected`);
-        client.say(streamer, `GD Death Prediction Mod disconnected from chat`);
-        client.part(streamer); 
-    }
-    if (msg === "-commands"){
-        if (isOnCooldown(user, "commands")) return;
-        client.say(channel, "List of commands: -leaderboard, -points (@username), -clear (@username), -disconnect");
-    }
-    
-    /* This is where the bot reads and stores guesses. 
-    When prediction starts, acceptingGuesses will be set true and the bot checks if the message is a valid guess.
-    */
-    if (!streamer.acceptingGuesses) return;
-
-    if (streamer.guesses[user] !== undefined) return;
-
-    const guess = parseInt(message);
-    if (isNaN(guess)) return;
-    if (guess < 0 || guess > 100) return;
-
-    streamer.guesses[user] = guess;
-});
-
-client.connect();
-
-client.on("connected", async ()=> {
-    // This will run for example if the server restarts. All authStates will be checked and the bot will join the streamers. 
-    for (const [streamer, auth] of Object.entries(authState)){
-        if (auth.state === "VERIFIED" || auth.state === "ACTIVE"){
-            try {
-                await client.join(streamer);
-                console.log(`Joined ${streamer}`);
-            }
-            catch (err) {
-                console.log(`Failed to join ${streamer}`, err);
-            }
+        const confirmation = await chatReader.startReadingChat(sessionHash, chatEvents.readMessage);
+        if (confirmation){  
+            return res.sendStatus(200);
         }
     }
+    return res.sendStatus(401);
 });
 
 app.get("/ping", (req, res) =>{
@@ -420,14 +207,6 @@ app.post("/death/:streamer/:percent/:range/:delay/:tie/:mult/:stop", async (req,
     let winner = [];
     let bestDiff = range;
 
-    /* 
-        The winner calculation system:
-        - Closest to death within range wins
-        - If tie enabled, multiple users with same closest difference from death win 
-        - If stop enabled, no winners are calculated. 
-        It means that the death happened before the prediction ended and the setting was turned on.
-    */
-
     setTimeout(() =>{
         if (stop === "1"){
             client.say(streamerName, `Death before prediction ended! No winner selected.`);
@@ -455,7 +234,6 @@ app.post("/death/:streamer/:percent/:range/:delay/:tie/:mult/:stop", async (req,
                     streamer.points[user] = 0;
                 }
 
-                // points formula
                 reward = Math.round(guess / 100 * mult);
 
                 if (reward < 1) {
@@ -510,7 +288,6 @@ app.post("/complete/:streamer/:delay/:tie/:mult", async (req, res) => {
                     streamer.points[user] = 0;
                 }
 
-                // more points for completion
                 reward = Math.round(guess / 100 * mult * 2);
 
                 if (reward < 2) {
@@ -530,10 +307,6 @@ app.post("/complete/:streamer/:delay/:tie/:mult", async (req, res) => {
         }
     }, delay);
 });
-
-function generateToken() {
-    return crypto.randomBytes(32).toString("hex");
-}
 
 app.listen(3000, "127.0.0.1", async () => {
     console.log("Server running on port 3000");

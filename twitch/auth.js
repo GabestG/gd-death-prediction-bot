@@ -2,14 +2,15 @@ const express = require("express");
 const router = express.Router();
 const crypto = require("crypto");
 const db = require("../database/deathPrediction.js");
-const chatEvents = require("./chatEvents.js");
 
 let authStates = new Map();
 let isValidating = false;
 
-router.get("/login", (req, res) =>{
-    let authState = crypto.randomBytes(32).toString("hex")
-    authStates.set(authState, authState);
+router.post("/login", (req, res) =>{
+    const authState = crypto.randomBytes(32).toString("hex");
+    const sessionID = crypto.randomBytes(32).toString("hex");
+    const expires_at = Date.now() + 5 * 60 * 1000; 
+    authStates.set(authState, {sessionID, expires_at});
     
     const twitchAuthUrl = new URL("https://id.twitch.tv/oauth2/authorize");
     twitchAuthUrl.searchParams.set("client_id", process.env.TWITCH_CLIENT_ID);
@@ -17,7 +18,27 @@ router.get("/login", (req, res) =>{
     twitchAuthUrl.searchParams.set("response_type", "code");
     twitchAuthUrl.searchParams.set("scope", "user:read:chat user:write:chat moderator:manage:announcements");
     twitchAuthUrl.searchParams.set("state", authState);
-    res.redirect(twitchAuthUrl.toString());
+    res.json({
+        sessionID,
+        twitchAuthUrl
+    });
+});
+
+router.post("/session", (req, res) =>{
+    const sessionID = req.body.sessionID;
+
+    if(!sessionID) return res.sendStatus(400);
+
+    const sessionHash = hashSessionID(sessionID);
+
+    const streamer = db.prepare(`
+        SELECT twitch_user_id
+        FROM streamers 
+        WHERE session_id_hash = ?;        
+    `).get(sessionHash);
+
+    if (!streamer) return res.sendStatus(401);
+    return res.sendStatus(200);
 });
 
 router.get("/authenticate", async (req, res) =>{
@@ -28,6 +49,11 @@ router.get("/authenticate", async (req, res) =>{
     if (!authStates.has(state)){
         return res.status(400).send("invalid OAuth state");
     }
+    const authState = authStates.get(state);
+    if (authState.expires_at < Date.now()){
+        return res.status(400).send("session id expired");
+    }
+    const sessionID = authState.sessionID;
     authStates.delete(state);
     if (error){
         return res.status(400).send(req.query.error_description || error);
@@ -56,14 +82,8 @@ router.get("/authenticate", async (req, res) =>{
         return res.status(403).send("Required permissions were not granted");
     }
     
-    saveStreamer(validTokenData.user_id, validTokenData.login, tokenData.access_token, tokenData.refresh_token);
-    const response = await chatEvents.sendAnnouncement(validTokenData.user_id, "Death prediction connected");
-    
-    if(response){
-        res.sendStatus(200);
-    }else{
-        res.sendStatus(502);
-    }
+    saveStreamer(validTokenData.user_id, validTokenData.login, tokenData.access_token, tokenData.refresh_token, sessionID);
+    res.sendStatus(200);
 });
 
 async function validateToken(accessToken){
@@ -107,7 +127,12 @@ async function reqToken(tokenParams){
     }
 }
 
-function saveStreamer(twitch_user_id, login, access_token, refresh_token){
+function hashSessionID(sessionID){
+    return crypto.createHash("sha256").update(sessionID).digest("hex");
+}
+
+function saveStreamer(twitch_user_id, login, access_token, refresh_token, sessionID = null){
+    const sessionHash = sessionID ? hashSessionID(sessionID) : null;
 
     let streamer = db.prepare(`
         SELECT id 
@@ -117,16 +142,25 @@ function saveStreamer(twitch_user_id, login, access_token, refresh_token){
 
     if (streamer){
         streamer = streamer.id;
-        db.prepare(`
-            UPDATE streamers 
-            SET login = ?, access_token = ?, refresh_token = ? 
-            WHERE id = ?;                    
-        `).run(login, access_token, refresh_token, streamer);
+
+        if (sessionHash){
+            db.prepare(`
+                UPDATE streamers 
+                SET login = ?, access_token = ?, refresh_token = ?, session_id_hash = ?
+                WHERE id = ?;                    
+            `).run(login, access_token, refresh_token, sessionHash, streamer);
+        } else{
+            db.prepare(`
+                UPDATE streamers 
+                SET login = ?, access_token = ?, refresh_token = ?
+                WHERE id = ?;                    
+            `).run(login, access_token, refresh_token, streamer);
+        }
     } else{
         const newStreamer = db.prepare(`
-            INSERT INTO streamers (twitch_user_id, login, access_token, refresh_token)
-            VALUES (?, ?, ?, ?);
-        `).run(twitch_user_id, login, access_token, refresh_token);
+            INSERT INTO streamers (twitch_user_id, login, access_token, refresh_token, session_id_hash)
+            VALUES (?, ?, ?, ?, ?);
+        `).run(twitch_user_id, login, access_token, refresh_token, sessionHash);
         streamer = newStreamer.lastInsertRowid;
     }
 
@@ -194,7 +228,7 @@ async function tokenValidationCheck(){
                 if (validatedToken == 400 || validatedToken == 401){
                     db.prepare(`
                         UPDATE streamers
-                        SET access_token = NULL, refresh_token = NULL
+                        SET access_token = NULL, refresh_token = NULL, session_id_hash = NULL
                         WHERE twitch_user_id = ?;
                     `).run(twitchData.twitch_user_id);
                     continue;
@@ -205,7 +239,12 @@ async function tokenValidationCheck(){
                 continue;
             }
             if (!validatedToken.scopes.includes("user:read:chat") || !validatedToken.scopes.includes("user:write:chat") 
-                || !validTokenData.scopes.includes("moderator:manage:announcements")) {
+                || !validatedToken.scopes.includes("moderator:manage:announcements")) {
+                db.prepare(`
+                    UPDATE streamers
+                    SET access_token = NULL, refresh_token = NULL, session_id_hash = NULL
+                    WHERE twitch_user_id = ?;
+                `).run(twitchData.twitch_user_id);
                 console.log("Required permissions were not granted");
                 continue;
             }
@@ -220,5 +259,6 @@ async function tokenValidationCheck(){
 
 module.exports = {
     router,
-    tokenValidationCheck
+    tokenValidationCheck,
+    hashSessionID
 };

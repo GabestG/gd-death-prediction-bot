@@ -10,7 +10,8 @@ db.exec(`
         twitch_user_id TEXT NOT NULL UNIQUE,
         login TEXT NOT NULL,
         access_token TEXT,
-        refresh_token TEXT
+        refresh_token TEXT,
+        session_id_hash TEXT
     );
 
     CREATE TABLE IF NOT EXISTS chatters (

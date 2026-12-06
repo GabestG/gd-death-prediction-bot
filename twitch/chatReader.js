@@ -1,71 +1,107 @@
-const express = require("express");
 const WebSocket = require("ws");
 const db = require("../database/deathPrediction.js");
 
 const activeConnections = new Map();
 
-async function startReadingChat(streamer_id){
+async function startReadingChat(sessionID, onMessage){
 
-    if (activeConnections.has(streamer_id)) return false;
+    if (activeConnections.has(sessionID)) return false;
+
+    let streamer = db.prepare(`
+        SELECT access_token, twitch_user_id 
+        FROM streamers 
+        WHERE session_id_hash = ?;        
+    `).get(sessionID);
+
+    if (!streamer || !streamer.access_token || !streamer.twitch_user_id) return false;
+    const accessToken = streamer.access_token;
+    const streamerID = streamer.twitch_user_id;
 
     const ws = new WebSocket("wss://eventsub.wss.twitch.tv/ws");
+    let messageSessionID;
 
-    const sessionID = await new Promise((resolve, reject) => {
-        ws.addEventListener("message", (event) => {
-            const message = JSON.parse(event.data);
-            if (message.metadata.message_type === "session_welcome"){
-                resolve(message.payload.session.id);
-            } 
-        });
-    });
-
-    activeConnections.set(streamer_id, sessionID);
-
-    let accessToken = db.prepare(`
-        SELECT access_token 
-        FROM streamers 
-        WHERE twitch_user_id = ?;        
-    `).get(streamer_id);
-    if (accessToken && accessToken.access_token){
-        accessToken = accessToken.access_token;
-
-        try {
-            const response = await fetch("https://api.twitch.tv/helix/eventsub/subscriptions", {
-                method: "POST",
-                headers: { 
-                    "Authorization" : `Bearer ${accessToken}`,
-                    "Client-Id" : process.env.TWITCH_CLIENT_ID,
-                    "Content-Type" : "application/json",
-                },
-                body: JSON.stringify({
-                    "type" : "channel.chat.message",
-                    "version" : "1",
-                    "condition" : {
-                        "broadcaster_user_id" : streamer_id,
-                        "user_id" : streamer_id
-                    },
-                    "transport" : {
-                        "method" : "websocket",
-                        "session_id" : sessionID
-                    }
-                }),
+    try{ 
+        messageSessionID = await new Promise((resolve, reject) => {
+            ws.addEventListener("message", (event) => {
+                const message = JSON.parse(event.data);
+                if (message.metadata.message_type === "session_welcome"){
+                    resolve(message.payload.session.id);
+                } 
             });
 
-            const data = await response.json();
+            ws.addEventListener("error", (error) => {
+                reject(error);
+            })
+        });
+    }
+    catch{
+        ws.close();
+        return false;
+    }
 
+    activeConnections.set(sessionID, {
+        ws, messageSessionID
+    }); 
+
+    try {
+        const response = await fetch("https://api.twitch.tv/helix/eventsub/subscriptions", {
+            method: "POST",
+            headers: { 
+                "Authorization" : `Bearer ${accessToken}`,
+                "Client-Id" : process.env.TWITCH_CLIENT_ID,
+                "Content-Type" : "application/json",
+            },
+            body: JSON.stringify({
+                "type" : "channel.chat.message",
+                "version" : "1",
+                "condition" : {
+                    "broadcaster_user_id" : streamerID,
+                    "user_id" : streamerID
+                },
+                "transport" : {
+                    "method" : "websocket",
+                    "session_id" : messageSessionID
+                }
+            }),
+        });
+        if (!response.ok){
+            stopReadingChat(sessionID);
+            return false;
+        }
+    } catch (error) {
+        console.error(error.message);
+        stopReadingChat(sessionID);
+        return false;
+    }
+
+    ws.addEventListener("message", (event) => {
+        try {
+            const message = JSON.parse(event.data);
+            if (message.metadata.message_type === "notification"){
+                const messageData = message.payload.event;
+                readMessage(messageData.broadcaster_user_id, messageData.chatter_user_id, 
+                    messageData.chatter_user_login, messageData.message_id, messageData.message.text, sessionID);
+            } 
         } catch (error) {
             console.error(error.message);
             return false;
         }
+    });
+
+    return true;
+}
+
+function stopReadingChat(sessionID){
+    if(activeConnections.has(sessionID)){
+        const connection = activeConnections.get(sessionID);
+        connection.ws.close();
+        activeConnections.delete(sessionID);
         return true;
     }
     return false;
 }
 
-function stopReadingChat(streamer_id){
-    if(activeConnections.has(streamer_id)){
-        activeConnections.delete(streamer_id);
-        return true;
-    }
-    return false;
-}
+module.exports = {
+    startReadingChat,
+    stopReadingChat
+};
