@@ -14,19 +14,13 @@ db.exec(`
         session_id_hash TEXT
     );
 
-    CREATE TABLE IF NOT EXISTS chatters (
-        id INTEGER PRIMARY KEY,
-        twitch_user_id TEXT NOT NULL UNIQUE,
-        username TEXT NOT NULL
-    );
-
     CREATE TABLE IF NOT EXISTS streamer_chatters (
-        streamer_id INTEGER NOT NULL,
-        chatter_id INTEGER NOT NULL,
+        streamer_id TEXT NOT NULL,
+        chatter_id TEXT NOT NULL,
+        username TEXT NOT NULL,
         points INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY (streamer_id, chatter_id),
-        FOREIGN KEY (streamer_id) REFERENCES streamers(id),
-        FOREIGN KEY (chatter_id) REFERENCES chatters(id)
+        FOREIGN KEY (streamer_id) REFERENCES streamers(twitch_user_id)
     );
 `);
 

@@ -1,4 +1,3 @@
-const express = require("express");
 const db = require("../database/deathPrediction.js");
 
 const cooldowns = new Map();
@@ -84,16 +83,9 @@ function getPoints(chatter_id, streamer_id){
         FROM streamer_chatters 
         WHERE chatter_id = ? AND streamer_id = ?;        
     `).get(chatter_id, streamer_id);
-    return chatterPoints.points;
-}
+    if (chatterPoints == null) return 0;
 
-function getChatterID(username){
-    let chatter = db.prepare(`
-        SELECT twitch_user_id 
-        FROM chatters 
-        WHERE username = ?;      
-    `).get(username);
-    return chatter.twitch_user_id;
+    return chatterPoints.points;
 }
 
 function isOnCooldown(user, command) {
@@ -124,35 +116,41 @@ function readMessage(streamer_id, chatter_id, chatterName, message_id, message, 
     if (message.startsWith("-points ")) {
         const username = message.split(" ")[1].replace("@", "").toLowerCase();
 
-        let chatter = getChatterID(username);
-        let points = getPoints(chatter, streamer_id);
+        let points = db.prepare(`
+        SELECT points 
+        FROM streamer_chatters 
+        WHERE streamer_id = ? AND username = ?;        
+        `).get(streamer_id, username);
+        if (points == null){
+            return sendMessage(sessionID, `@${username} has 0 points`);
+        }
 
-        if (isOnCooldown(chatter_id, "points")) return;
+        if (isOnCooldown(chatter_id, "points ")) return;
 
-        sendMessage(sessionID, `@${chatterName} has ${points} points`);
+        sendMessage(sessionID, `@${username} has ${points.points} points`);
     }
     if (message === "-leaderboard") {
         
         if (isOnCooldown(chatter_id, "leaderboard")) return;
 
-        const top = db.prepare(`
-            SELECT points 
+        const leaderboard = db.prepare(`
+            SELECT points, username 
             FROM streamer_chatters 
-            WHERE streamer_id = ? AND points > 0;        
+            WHERE streamer_id = ? AND points > 0
+            ORDER BY points DESC
+            LIMIT 10;       
         `).all(streamer_id);
 
-        if (top.length == 0) {
+        if (leaderboard.length == 0) {
             sendMessage(sessionID, "No points yet!");
             return;
         }
 
-        //add leaderboard thing
-        const text = top.map(([user, pts], i) => `${i + 1}. ${user} (${pts})`).join(" | ");
-
-        client.say(channel, `Top players: ${text}`);
+        const text = leaderboard.map((row, i) => `${i + 1}. ${row.username} (${row.points})`).join(" | ");
+        sendMessage(sessionID, `Top players: ${text}`);
     }
     if (message === "-clear" && streamer_id === chatter_id) {
-        
+
         db.prepare(`
             UPDATE streamer_chatters 
             SET points = 0
@@ -161,10 +159,14 @@ function readMessage(streamer_id, chatter_id, chatterName, message_id, message, 
 
         sendMessage(sessionID, "All points have been cleared");
     }
-    if (message.startsWith("-clear ")) {
+    else if (message.startsWith("-clear ")) {
         const username = message.split(" ")[1].replace("@", "").toLowerCase();
-        if (username === chatterName){
+        if (username === chatterName.toLowerCase()){
             if (isOnCooldown(chatter_id, "clear")) return;
+
+            if (getPoints(chatter_id, streamer_id) == 0){
+               return sendMessage(sessionID, `${chatterName} has no points`);
+            } 
             db.prepare(`
                 UPDATE streamer_chatters 
                 SET points = 0
@@ -173,15 +175,23 @@ function readMessage(streamer_id, chatter_id, chatterName, message_id, message, 
             sendMessage(sessionID, `${chatterName} points have been cleared`);
         }
         else if (chatter_id === streamer_id){
-            let chatter = getChatterID(username);
 
+            let chatterPoints = db.prepare(`
+                SELECT points 
+                FROM streamer_chatters 
+                WHERE streamer_id = ? AND username = ?;        
+            `).get(streamer_id, username);
+
+            if (chatterPoints == null){
+               return sendMessage(sessionID, `${username} has no points`);
+            } 
             db.prepare(`
                 UPDATE streamer_chatters 
                 SET points = 0
-                WHERE streamer_id = ? AND chatter_id = ?;        
-            `).run(streamer_id, chatter);
+                WHERE streamer_id = ? AND username = ?;        
+            `).run(streamer_id, username);
 
-            sendMessage(sessionID, `${username} points have been cleared`)
+            sendMessage(sessionID, `${username} points have been cleared`);
         }
     }
     if (message === "-disconnect" && streamer_id === chatter_id){
@@ -194,17 +204,6 @@ function readMessage(streamer_id, chatter_id, chatterName, message_id, message, 
         if (isOnCooldown(chatter_id, "commands")) return;
         sendMessage(sessionID, "List of commands: -leaderboard, -points (@username), -clear (@username), -disconnect");
     }
-    
-    //add point reading 
-    if (!streamer.acceptingGuesses) return;
-
-    if (streamer.guesses[user] !== undefined) return;
-
-    const guess = parseInt(message);
-    if (isNaN(guess)) return;
-    if (guess < 0 || guess > 100) return;
-
-    streamer.guesses[user] = guess;
 }
 
 module.exports = {
