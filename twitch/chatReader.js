@@ -1,9 +1,10 @@
 const WebSocket = require("ws");
 const db = require("../database/deathPrediction.js");
+const chatEvents = require("./chatEvents.js");
 
 const activeConnections = new Map();
 
-async function startReadingChat(sessionID, onMessage){
+async function startReadingChat(sessionID){
 
     if (activeConnections.has(sessionID)) return false;
 
@@ -79,7 +80,7 @@ async function startReadingChat(sessionID, onMessage){
             const message = JSON.parse(event.data);
             if (message.metadata.message_type === "notification"){
                 const messageData = message.payload.event;
-                readMessage(messageData.broadcaster_user_id, messageData.chatter_user_id, 
+                chatEvents.readMessage(messageData.broadcaster_user_id, messageData.chatter_user_id, 
                     messageData.chatter_user_login, messageData.message_id, messageData.message.text, sessionID);
             } 
         } catch (error) {

@@ -14,10 +14,17 @@ app.post("/startup", async (req, res) =>{
     if (sessionID == null) return res.sendStatus(401);
 
     const sessionHash = twitchAuth.hashSessionID(sessionID);
+    let savedSessionID = db.prepare(`
+    SELECT session_id_hash 
+    FROM streamers 
+    WHERE session_id_hash = ?;        
+    `).get(sessionHash);
+    if (savedSessionID == null) return res.sendStatus(401);
+
     const response = await chatEvents.sendMessage(sessionHash, "Death prediction 2.0 is here!");
     
     if(response){
-        const confirmation = await chatReader.startReadingChat(sessionHash, chatEvents.readMessage);
+        const confirmation = await chatReader.startReadingChat(sessionHash);
         if (confirmation){  
             return res.sendStatus(200);
         }
