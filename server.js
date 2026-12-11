@@ -9,9 +9,10 @@ const chatReader = require("./twitch/chatReader.js");
 app.use(express.json());
 app.use("/twitch", twitchAuth.router);
 
-app.post("/startup", async (req, res) =>{
-    const sessionID = req.body.sessionID;
-    if (sessionID == null) return res.sendStatus(401);
+let streamers = new Map();
+
+function checkSession(sessionID){
+    if (sessionID == null) return null;
 
     const sessionHash = twitchAuth.hashSessionID(sessionID);
     let savedSessionID = db.prepare(`
@@ -19,7 +20,13 @@ app.post("/startup", async (req, res) =>{
     FROM streamers 
     WHERE session_id_hash = ?;        
     `).get(sessionHash);
-    if (savedSessionID == null) return res.sendStatus(401);
+    if (savedSessionID == null) return null;
+    return sessionHash;
+}
+
+app.post("/startup", async (req, res) =>{
+    const sessionHash = checkSession(req.body.sessionID);
+    if (!sessionHash) return res.sendStatus(401);
 
     const response = await chatEvents.sendMessage(sessionHash, "Death prediction 2.0 is here!");
     
@@ -36,145 +43,24 @@ app.get("/ping", (req, res) =>{
     res.json({ ok: true});
 });
 
-app.get("/status/:streamer", (req, res) => {
-    // The Geode mod needs to check the status of the streamer. 
-    const streamer = req.params.streamer.toLowerCase();
-    const auth = authState[streamer];
+app.post("/go", async (req, res) => {
+    const sessionHash = checkSession(req.body.sessionID);
+    if (!sessionHash) return res.sendStatus(401);
 
-    if (!auth) {
-        return res.json({ state: "DISCONNECTED" });
-    }
+    const message = req.body.message;;
 
-    // if the clientToken is wrong and the state is not VERIFIED or ACTIVE, then it is a new streamer
-    if (auth.clientToken !== req.headers["client"]){
-        if (auth.state === "VERIFIED" || auth.state === "ACTIVE"){
-            return res.json({ state: "ERROR"});
-        }
-        return res.json({ state: auth.state });
-    }
-
-    // delete old pending states
-    if (auth.state === "PENDING") {
-        if (Date.now() - auth.requestedAt > 60000) {
-            delete authState[streamer];
-            saveAuth();
-            return res.json({ state: "DISCONNECTED"});
-        }
-    }
-
-    console.log("STATUS", streamer, auth);
-    res.json({ state: auth.state });
-});
-
-app.post("/connect/:streamer", async (req, res) =>{
-    // This will run after clicking the Connect button in the mod settings
-    const streamer = req.params.streamer.toLowerCase();
-    const auth = authState[streamer];
-
-    if (auth && (auth.state === "ACTIVE" || auth.state === "VERIFIED")){
-        return res.status(403).send("Already active");
-    }
-
-    authState[streamer] = {
-        state: "PENDING", requestedAt: Date.now(), pendingClientToken: req.headers["client"]
-    };
-    saveAuth();
-    await client.join(streamer);
-    console.log(`${streamer} connected`);
-
-    setTimeout(() => {
-        client.say(streamer, `${streamer} type -verify to connect GD Death Prediction Mod to your chat`);
-    }, 1500);
-
-    res.sendStatus(200);
-});
-
-app.post("/cancel/:streamer", async (req, res) => {
-    // This will run if you exit the mod settings
-    const streamer = req.params.streamer.toLowerCase();
-    const auth = authState[streamer];
-
-    if (auth && auth.state === "PENDING") {
-        delete authState[streamer];
-        console.log(`${streamer} auth cancelled`);
-        await client.part(streamer);
-        saveAuth();
-    }
-
-    res.sendStatus(200);
-});
-
-app.post("/disconnect/:streamer", async (req, res) =>{
-    // This will run after clicking the disconnect button in the mod settings
-    const token = req.headers.authorization;
-    const streamer = req.params.streamer.toLowerCase();
-    const auth = authState[streamer];
-
-    if (!auth || auth.sessionToken !== token){
-        return res.sendStatus(403);
-    }
-
-    getStreamer(streamer).guesses = {};
-
-    // AuthState will be deleted, but points are saved and will stay after reconnecting
-    delete authState[streamer];
-    saveAuth();
-
-    console.log(`${streamer} disconnected`);
-    client.say(streamer, `GD Death Prediction Mod disconnected from chat`);
-    await client.part(streamer);
-
-    res.sendStatus(200);
-});
-
-app.post("/session/:streamer", (req, res) => {
-    // This generates the sessionToken and sets state to ACTIVE
-    const streamer = req.params.streamer.toLowerCase();
-
-    const auth = authState[streamer];
-
-    if (!auth || (auth.state !== "VERIFIED" && auth.state!== "ACTIVE")) {
-        return res.status(403).send("Not ready");
-    }
-    if (auth.clientToken !== req.headers["client"]){
-        return res.status(403).send("Wrong client");
-    }
-
-    auth.sessionToken = generateToken();
-    console.log(`${streamer} sessiontoken generated`);
-
-    auth.state = "ACTIVE";
-    saveAuth();
-    getStreamer(streamer).guesses = {};
-
-    res.json({
-        token: auth.sessionToken
+    streamers.set(sessionHash, {
+        guesses: {},
+        acceptingGuesses: true
     });
-});
 
-app.post("/go/:streamer/:message", (req, res) => {
-    // The go event. Starts accepting guesses and sends the go message. 
-    const streamerName = req.params.streamer.toLowerCase()
-    const auth = authState[streamerName];
-    const token = req.headers.authorization;
-
-    if (!auth || auth.sessionToken !== token){
-        return res.sendStatus(403);
-    }
-    
-    const streamer = getStreamer(req.params.streamer);
-
-    streamer.guesses = {};
-    streamer.acceptingGuesses = true;
-
-    const message = decodeURIComponent(req.params.message);
-    client.say(streamerName, message);
+    const response = await chatEvents.sendMessage(sessionHash, message);
+    if(!response) return res.sendStatus(401);
 
     res.sendStatus(200);
 });
 
 app.post("/stop/:streamer/:message/", (req, res) => {
-    // The stop event. Stops accepting guesses and sends the stop message. 
     const streamerName = req.params.streamer.toLowerCase()
     const auth = authState[streamerName];
     const token = req.headers.authorization;
